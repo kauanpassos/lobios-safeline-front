@@ -119,7 +119,7 @@ export const CreateCaseForm = ({
         />
       </div>
 
-      <div className="create-case-field">
+      <div className="create-case-field create-case-field--full">
         <label htmlFor="case-description">Detalhes do Ocorrido</label>
         <textarea
           id="case-description"
@@ -134,7 +134,7 @@ export const CreateCaseForm = ({
         />
       </div>
 
-      <div className="create-case-field">
+      <div className="create-case-field create-case-field--full">
         <label htmlFor="case-attachments">Anexos / Evidências</label>
         <input
           id="case-attachments"

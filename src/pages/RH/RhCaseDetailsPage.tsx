@@ -10,6 +10,7 @@ import {
   FileText,
   MessageSquare,
   Paperclip,
+  Send,
   RefreshCw,
   UserRound,
 } from 'lucide-react';
@@ -19,7 +20,9 @@ import {
   assignCase,
   fetchCaseAttachments,
   fetchCaseById,
+  fetchCaseMessages,
   fetchCaseStatusHistory,
+  sendCaseMessage,
   updateCasePriority,
   updateCaseStatus,
   searchHrAssignees,
@@ -32,9 +35,11 @@ import {
   type CasePriority,
   type CaseStatus,
   type CaseStatusHistoryItem,
+  type CaseMessageItem,
 } from '../../types/case';
 import type { HrAssignee } from '../../types/user';
 import { decodeHtmlEntities } from '../../utils/htmlEntities';
+import { useChatConnection, type CaseMessage as IncomingCaseMessage } from '../../hooks/useChatConnection';
 
 type Feedback = { type: 'success' | 'error'; text: string };
 
@@ -54,11 +59,19 @@ const formatDate = (value?: string): string => {
   return Number.isNaN(date.getTime()) ? 'Não informado' : date.toLocaleString('pt-BR');
 };
 
+const MAX_MESSAGE_LENGTH = 5000;
+const DEFAULT_SIGNATURE = 'Atenciosamente,\n[Nome do responsável]';
+
 export function RhCaseDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [caseItem, setCaseItem] = useState<AdminCaseItem | null>(null);
   const [attachments, setAttachments] = useState<CaseAttachmentItem[]>([]);
+  const [messages, setMessages] = useState<CaseMessageItem[]>([]);
+  const [messageText, setMessageText] = useState(DEFAULT_SIGNATURE);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [isSendingMessage, setIsSendingMessage] = useState(false);
+  const [messageSendError, setMessageSendError] = useState<string | null>(null);
   const [statusHistory, setStatusHistory] = useState<CaseStatusHistoryItem[]>([]);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [attachmentsError, setAttachmentsError] = useState<string | null>(null);
@@ -76,6 +89,39 @@ export function RhCaseDetailsPage() {
   const [loadedCaseId, setLoadedCaseId] = useState<string | null>(null);
   const [loadedRefreshVersion, setLoadedRefreshVersion] = useState(-1);
   const feedbackCaseIdRef = useRef<string | null>(null);
+  const messagesEndRef = useRef<HTMLLIElement>(null);
+  const token = localStorage.getItem('@SafeLine:token');
+
+  const addMessage = (message: CaseMessageItem) => {
+    setMessages((current) => {
+      if (current.some((item) => item.id === message.id)) return current;
+      return [...current, message].sort((a, b) =>
+        Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+      );
+    });
+  };
+
+  const handleIncomingMessage = (message: IncomingCaseMessage) => {
+    if (!id || message.caseId !== id || !message.id) return;
+    const senderRole = (message.senderRole ?? '').toLowerCase();
+    const isFromAdmin = ['admin', 'hr', 'hr_admin'].includes(senderRole);
+    addMessage({
+      id: message.id,
+      caseId: message.caseId,
+      senderId: message.senderUserId ?? message.userId ?? '',
+      senderRole,
+      senderName: isFromAdmin ? 'Equipe de RH' : 'Colaborador',
+      isFromAdmin,
+      content: message.content,
+      createdAt: message.createdAt,
+    });
+  };
+
+  useChatConnection({ caseId: id, token, onMessageReceived: handleIncomingMessage });
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
 
   useEffect(() => {
     const search = assignedUser.trim();
@@ -110,10 +156,11 @@ export function RhCaseDetailsPage() {
     const controller = new AbortController();
 
     const loadCase = async () => {
-      const [caseResult, attachmentsResult, historyResult] = await Promise.allSettled([
+      const [caseResult, attachmentsResult, historyResult, messagesResult] = await Promise.allSettled([
         fetchCaseById(id, controller.signal),
         fetchCaseAttachments(id, controller.signal),
         fetchCaseStatusHistory(id, controller.signal),
+        fetchCaseMessages(id, controller.signal),
       ]);
 
       if (controller.signal.aborted) return;
@@ -144,6 +191,14 @@ export function RhCaseDetailsPage() {
       } else {
         setStatusHistory([]);
         setHistoryError(getLoadError(historyResult.reason, 'o histórico de status'));
+      }
+
+      if (messagesResult.status === 'fulfilled') {
+        setMessages(messagesResult.value);
+        setMessagesError(null);
+      } else {
+        setMessages([]);
+        setMessagesError(getLoadError(messagesResult.reason, 'o histórico de comunicação'));
       }
 
       if (feedbackCaseIdRef.current !== id) {
@@ -245,6 +300,32 @@ export function RhCaseDetailsPage() {
     setRefreshVersion((version) => version + 1);
   };
 
+  const handleSendMessage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const content = messageText.trim();
+    if (
+      !id ||
+      !content ||
+      content === DEFAULT_SIGNATURE ||
+      content.length > MAX_MESSAGE_LENGTH ||
+      isSendingMessage ||
+      messagesError
+    ) return;
+
+    setIsSendingMessage(true);
+    setMessageSendError(null);
+    try {
+      const message = await sendCaseMessage(id, content);
+      addMessage(message);
+      setMessageText(DEFAULT_SIGNATURE);
+      setFeedback({ type: 'success', text: 'Mensagem enviada ao colaborador.' });
+    } catch (error: unknown) {
+      setMessageSendError(error instanceof Error ? error.message : 'Não foi possível enviar a mensagem.');
+    } finally {
+      setIsSendingMessage(false);
+    }
+  };
+
   if (!id) {
     return (
       <section className="rh-state rh-page-state" role="alert">
@@ -334,7 +415,7 @@ export function RhCaseDetailsPage() {
         <div className="rh-case-identity__state">
           <CaseStatusBadge status={caseItem.status} />
           {caseItem.priority && (
-            <span className={`rh-priority-badge rh-priority-badge--${caseItem.priority.toLowerCase()}`} data-priority={caseItem.priority}>
+            <span className={`rh-priority-badge rh-priority-badge--${caseItem.priority.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}`} data-priority={caseItem.priority}>
               Prioridade {caseItem.priority.toLocaleLowerCase('pt-BR')}
             </span>
           )}
@@ -343,29 +424,118 @@ export function RhCaseDetailsPage() {
 
       <div className="rh-case-workspace">
         <div className="rh-case-workspace__main">
+          <section className="rh-panel rh-case-reply" aria-labelledby="rh-case-reply-heading">
+            <header className="rh-case-section-heading">
+              <Send size={19} aria-hidden="true" />
+              <div>
+                <h2 id="rh-case-reply-heading">Responder ao colaborador</h2>
+                <p>A mensagem ficará registrada no histórico do protocolo. A assinatura pode ser editada antes do envio.</p>
+              </div>
+            </header>
+            <form className="rh-message-composer" onSubmit={(event) => void handleSendMessage(event)}>
+              <label htmlFor="rh-protocol-message">Nova mensagem</label>
+              <textarea
+                id="rh-protocol-message"
+                value={messageText}
+                onChange={(event) => {
+                  setMessageText(event.target.value);
+                  setMessageSendError(null);
+                }}
+                maxLength={MAX_MESSAGE_LENGTH}
+                rows={4}
+                placeholder="Escreva a mensagem acima da assinatura predefinida…"
+                disabled={isSendingMessage}
+              />
+              {messageSendError && <p className="rh-message-composer__error" role="alert">{messageSendError}</p>}
+              <div className="rh-message-composer__footer">
+                <span>{messageText.length}/{MAX_MESSAGE_LENGTH}</span>
+                <button
+                  type="submit"
+                  className="rh-button rh-button--primary"
+                  disabled={isSendingMessage || !messageText.trim() || messageText.trim() === DEFAULT_SIGNATURE || Boolean(messagesError)}
+                >
+                  <Send size={15} aria-hidden="true" />
+                  {isSendingMessage ? 'Enviando…' : 'Enviar mensagem'}
+                </button>
+              </div>
+            </form>
+          </section>
+
           <section className="rh-panel rh-case-context" aria-labelledby="rh-case-context-heading">
             <header className="rh-case-section-heading">
               <FileText size={19} aria-hidden="true" />
               <div>
-                <h2 id="rh-case-context-heading">Contexto da denúncia</h2>
-                <p>Relato original enviado pelo colaborador.</p>
+                <h2 id="rh-case-context-heading">{decodeHtmlEntities(caseItem.title || `Protocolo ${protocolCode}`)}</h2>
+                <p>Relato original · {formatDate(caseItem.createdAt)}</p>
               </div>
             </header>
             <p className="rh-case-context__report">{reportText}</p>
-            <dl className="rh-case-metadata">
+            <section className="rh-case-attachments rh-case-context__attachments" aria-labelledby="rh-attachments-heading">
+              <h3 id="rh-attachments-heading"><Paperclip size={16} aria-hidden="true" /> Anexos do relato original</h3>
+              {attachmentsError ? (
+                <div className="rh-inline-error" role="alert">
+                  <p>{attachmentsError}</p>
+                  <button type="button" className="rh-button rh-button--secondary" onClick={refreshDetails}>
+                    Tentar novamente
+                  </button>
+                </div>
+              ) : attachments.length === 0 ? (
+                <p className="rh-case-history__empty">Nenhum anexo foi enviado.</p>
+              ) : (
+                <ul className="rh-attachment-list">
+                  {attachments.map((attachment) => (
+                    <li key={attachment.id}>
+                      <span>
+                        <FileText size={20} aria-hidden="true" />
+                        <span>
+                          <strong>{attachment.fileName}</strong>
+                          <small>{attachment.contentType || 'Arquivo anexado'}</small>
+                        </span>
+                      </span>
+                      <a className="rh-button rh-button--secondary" href={attachment.fileUrl} target="_blank" rel="noopener noreferrer">
+                        <Download size={15} aria-hidden="true" /> Baixar
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </section>
+
+          <section className="rh-panel rh-case-conversation" aria-labelledby="rh-case-conversation-heading">
+            <header className="rh-case-section-heading">
+              <Clock3 size={19} aria-hidden="true" />
               <div>
-                <dt>Categoria</dt>
-                <dd>{caseItem.category}</dd>
+                <h2 id="rh-case-conversation-heading">Histórico da conversa</h2>
+                <p>Mensagens visíveis ao colaborador, em ordem cronológica.</p>
               </div>
-              <div>
-                <dt>Registrado em</dt>
-                <dd>{formatDate(caseItem.createdAt)}</dd>
+            </header>
+            {messagesError ? (
+              <div className="rh-inline-error" role="alert">
+                <p>{messagesError}</p>
+                <button type="button" className="rh-button rh-button--secondary" onClick={refreshDetails}>
+                  Tentar novamente
+                </button>
               </div>
-              <div>
-                <dt>Última atualização</dt>
-                <dd>{formatDate(caseItem.updatedAt)}</dd>
-              </div>
-            </dl>
+            ) : messages.length === 0 ? (
+              <p className="rh-case-history__empty">Ainda não há mensagens posteriores ao relato original.</p>
+            ) : (
+              <ol className="rh-message-history rh-case-conversation__messages" aria-live="polite">
+                {messages.map((message) => (
+                  <li
+                    key={message.id}
+                    className={`rh-message${message.isFromAdmin ? ' rh-message--staff' : ' rh-message--collaborator'}`}
+                  >
+                    <div className="rh-message__meta">
+                      <strong>{message.senderName || (message.isFromAdmin ? 'Equipe de RH' : 'Colaborador')}</strong>
+                      <time dateTime={message.createdAt}>{formatDate(message.createdAt)}</time>
+                    </div>
+                    <p>{message.content}</p>
+                  </li>
+                ))}
+                <li ref={messagesEndRef} aria-hidden="true" />
+              </ol>
+            )}
           </section>
 
           <section className="rh-panel rh-case-history" aria-labelledby="rh-case-history-heading">
@@ -404,50 +574,29 @@ export function RhCaseDetailsPage() {
             )}
           </section>
 
-          <section className="rh-panel rh-case-attachments" aria-labelledby="rh-attachments-heading">
-            <header className="rh-case-section-heading">
-              <Paperclip size={19} aria-hidden="true" />
-              <div>
-                <h2 id="rh-attachments-heading">Anexos e evidências</h2>
-                <p>Arquivos enviados junto à denúncia.</p>
-              </div>
-            </header>
-            {attachmentsError ? (
-              <div className="rh-inline-error" role="alert">
-                <p>{attachmentsError}</p>
-                <button type="button" className="rh-button rh-button--secondary" onClick={refreshDetails}>
-                  Tentar novamente
-                </button>
-              </div>
-            ) : attachments.length === 0 ? (
-              <p className="rh-case-history__empty">Nenhum anexo foi enviado para este caso.</p>
-            ) : (
-              <ul className="rh-attachment-list">
-                {attachments.map((attachment) => (
-                  <li key={attachment.id}>
-                    <span>
-                      <FileText size={20} aria-hidden="true" />
-                      <span>
-                        <strong>{attachment.fileName}</strong>
-                        <small>{attachment.contentType || 'Arquivo anexado'}</small>
-                      </span>
-                    </span>
-                    <a
-                      className="rh-button rh-button--secondary"
-                      href={attachment.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Download size={15} aria-hidden="true" /> Baixar
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </div>
 
         <aside className="rh-case-workspace__aside" aria-label="Classificação e ações">
+          <section className="rh-panel rh-case-reporter" aria-labelledby="rh-reporter-heading">
+            <header className="rh-case-section-heading">
+              <UserRound size={19} aria-hidden="true" />
+              <div>
+                <h2 id="rh-reporter-heading">Solicitante</h2>
+                <p>Dados associados ao protocolo.</p>
+              </div>
+            </header>
+            <dl className="rh-case-reporter__details">
+              <div>
+                <dt>Nome</dt>
+                <dd>{caseItem.reporterName || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>Setor</dt>
+                <dd>{caseItem.reporterDepartment || 'Não informado'}</dd>
+              </div>
+            </dl>
+          </section>
+
           <section className="rh-panel rh-case-classification" aria-labelledby="rh-classification-heading">
             <header className="rh-case-section-heading">
               <span className="rh-case-section-heading__symbol" aria-hidden="true">#</span>

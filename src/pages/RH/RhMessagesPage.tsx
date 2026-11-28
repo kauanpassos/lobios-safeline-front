@@ -9,6 +9,7 @@ import { useChatConnection } from '../../hooks/useChatConnection';
 import type { AdminCaseItem, CaseMessageItem } from '../../types/case';
 
 const MAX_MESSAGE_LENGTH = 5000;
+const DEFAULT_SIGNATURE = 'Atenciosamente,\n[Nome do responsável]';
 
 interface MessagesResult {
   caseId: string;
@@ -36,7 +37,7 @@ export function RhMessagesPage() {
   const [messagesResult, setMessagesResult] = useState<MessagesResult | null>(null);
   const [isLoadingCases, setIsLoadingCases] = useState(true);
   const [casesError, setCasesError] = useState<string | null>(null);
-  const [messageText, setMessageText] = useState('');
+  const [messageText, setMessageText] = useState(DEFAULT_SIGNATURE);
   const [isSending, setIsSending] = useState(false);
   const [sendFeedback, setSendFeedback] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -138,7 +139,12 @@ export function RhMessagesPage() {
         senderId: incomingMessage.senderId ?? incomingMessage.senderUserId ?? '',
       };
 
-      return { ...current, messages: [...current.messages, newMessage] };
+      return {
+        ...current,
+        messages: [...current.messages, newMessage].sort((a, b) =>
+          Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+        ),
+      };
     });
   }, []);
 
@@ -187,7 +193,7 @@ export function RhMessagesPage() {
   // Ação de selecionar um caso na lista
   const selectCase = (caseId: string) => {
     selectedCaseIdRef.current = caseId;
-    setMessageText('');
+    setMessageText(DEFAULT_SIGNATURE);
     setSendFeedback(null);
     setSendError(null);
     setSearchParams(caseId ? { caseId } : {}, { replace: false });
@@ -197,7 +203,15 @@ export function RhMessagesPage() {
   const handleSendMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const content = messageText.trim();
-    if (!selectedCase || !currentMessagesResult || messagesError || !content || isSending || content.length > MAX_MESSAGE_LENGTH) return;
+    if (
+      !selectedCase ||
+      !currentMessagesResult ||
+      messagesError ||
+      !content ||
+      content === DEFAULT_SIGNATURE ||
+      isSending ||
+      content.length > MAX_MESSAGE_LENGTH
+    ) return;
 
     const sendingCaseId = selectedCase.id;
     const sendingRefreshVersion = messagesRefreshVersion;
@@ -211,11 +225,16 @@ export function RhMessagesPage() {
       // Adiciona ao estado otimisticamente
       setMessagesResult((current) => current?.caseId === sendingCaseId &&
         current.refreshVersion === sendingRefreshVersion
-        ? { ...current, messages: [...current.messages, createdMessage] }
+        ? {
+            ...current,
+            messages: [...current.messages, createdMessage].sort((a, b) =>
+              Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+            ),
+          }
         : current);
         
       if (selectedCaseIdRef.current === sendingCaseId) {
-        setMessageText('');
+        setMessageText(DEFAULT_SIGNATURE);
         setSendFeedback('Mensagem enviada.');
       }
     } catch (error: unknown) {
@@ -241,7 +260,7 @@ export function RhMessagesPage() {
         <div>
           <h1 className="dashboard-page-title">Mensagens</h1>
           <p className="dashboard-page-subtitle">
-            Comunicação vinculada a um caso selecionado. O acesso também é validado pela API.
+            Canal de contato direto com o colaborador. As mensagens desta tela pertencem ao histórico do protocolo e também aparecem nos detalhes do caso.
           </p>
         </div>
         <button
@@ -261,7 +280,7 @@ export function RhMessagesPage() {
           <header className="rh-panel__header">
             <div>
               <h2 id="rh-message-cases-heading">Casos</h2>
-              <p>Selecione uma denúncia para abrir o histórico.</p>
+              <p>Selecione um protocolo para abrir o canal de contato com o colaborador.</p>
             </div>
           </header>
 
@@ -301,7 +320,7 @@ export function RhMessagesPage() {
                       <span className="rh-case-code">#{item.id.slice(0, 8)}</span>
                       <CaseStatusBadge status={item.status} />
                     </span>
-                    <span className="rh-case-list__item-title">{item.title || item.category}</span>
+                    <span className="rh-case-list__item-title">{item.protocolCode || `#${item.id.slice(0, 8)}`} · {item.title || item.category}</span>
                     <span className="rh-case-list__item-description">
                       {item.description || item.content || 'Sem descrição.'}
                     </span>
@@ -318,7 +337,7 @@ export function RhMessagesPage() {
             <div className="rh-state rh-message-empty">
               <MessageSquare size={32} aria-hidden="true" />
               <h2 id="rh-message-panel-heading">Selecione um caso</h2>
-              <p>Escolha uma denúncia na lista para consultar o histórico e enviar uma mensagem.</p>
+              <p>Escolha um protocolo para consultar a conversa e enviar uma mensagem ao colaborador. O histórico é compartilhado com os detalhes do protocolo.</p>
             </div>
           ) : isLoadingCases ? (
             <div className="rh-state rh-message-empty" role="status">
@@ -447,7 +466,7 @@ export function RhMessagesPage() {
                     <button
                       type="submit"
                       className="rh-button rh-button--primary"
-                      disabled={isSending || !messageText.trim()}
+                      disabled={isSending || !messageText.trim() || messageText.trim() === DEFAULT_SIGNATURE}
                     >
                       <Send size={15} aria-hidden="true" />
                       {isSending ? 'Enviando…' : 'Enviar mensagem'}

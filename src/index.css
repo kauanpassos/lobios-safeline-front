@@ -129,12 +129,13 @@ body {
 
 .cases-page { width: min(1315px, 100%); margin: 0 auto; padding: 38px 48px 56px; }
 .cases-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; margin-bottom: 32px; }
+.cases-heading__actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .cases-heading h1 { margin-bottom: 8px; font-size: 2rem; letter-spacing: 0.02em; }
 .cases-heading p { max-width: 680px; color: #B7C9E2; font-size: 1rem; }
 .cases-panel { padding: 0 0 10px; border: 1px solid rgba(100, 116, 139, 0.24); border-radius: 12px; background: rgba(15, 23, 42, 0.62); box-shadow: 0 12px 28px rgba(2, 6, 23, 0.2), inset 1px 1px rgba(255, 255, 255, 0.025); }
 .cases-toolbar { display: flex; gap: 22px; align-items: center; margin-bottom: 22px; }
 .case-tabs { display: flex; min-width: 0; overflow-x: auto; border: 1px solid rgba(100, 116, 139, 0.25); border-radius: 11px; }
-.case-tab { min-height: 56px; padding: 0 25px; color: #E2E8F0; white-space: nowrap; background: transparent; border: 0; border-right: 1px solid rgba(100, 116, 139, 0.2); cursor: pointer; }
+.case-tab { min-height: 46px; padding: 0 18px; color: #E2E8F0; white-space: nowrap; background: transparent; border: 0; border-right: 1px solid rgba(100, 116, 139, 0.2); cursor: pointer; }
 .case-tab:last-child { border-right: 0; }
 .case-tab.active { color: white; background: var(--color-primary); box-shadow: inset 0 1px rgba(255,255,255,.14); }
 .case-search { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 220px; height: 56px; padding: 0 16px; color: #B7C9E2; border: 1px solid rgba(100, 116, 139, 0.25); border-radius: 11px; background: rgba(15, 23, 42, 0.65); }
@@ -143,7 +144,7 @@ body {
 .cases-error { display: flex; align-items: center; gap: 16px; margin: 0 0 18px; padding: 14px 18px; color: #FDA4AF; border: 1px solid #EF4444; border-radius: 11px; background: rgba(127, 29, 29, 0.28); }
 .cases-error .safeline-btn { margin-left: auto; padding: 9px 14px; color: #F8FAFC; background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.18); }
 .cases-table { overflow: hidden; margin: 0; border: 1px solid rgba(100, 116, 139, 0.22); border-radius: 11px; }
-.cases-table-header, .case-row { display: grid; grid-template-columns: 1.5fr 1fr .9fr 1fr 1.1fr .8fr; gap: 16px; align-items: center; padding: 18px 24px; }
+.cases-table-header, .case-row { display: grid; grid-template-columns: 1.5fr 1fr .9fr 1fr 1.1fr .8fr; gap: 12px; align-items: center; padding: 12px 18px; }
 .cases-table:not(.has-priority) .cases-table-header, .cases-table:not(.has-priority) .case-row { grid-template-columns: 1.6fr 1fr 1fr 1.1fr .8fr; }
 .cases-table-header { color: #E2E8F0; font-size: .85rem; font-weight: 600; background: rgba(30, 41, 59, 0.55); border-bottom: 1px solid rgba(100, 116, 139, 0.22); }
 .case-row { color: #CBD5E1; font-size: .88rem; border-bottom: 1px solid rgba(100, 116, 139, 0.15); }
@@ -423,6 +424,7 @@ body {
   .sidebar-collapse { right: 12px; bottom: 10px; }
   .cases-page { padding: 24px 14px 40px; }
   .cases-heading { flex-direction: column; }
+  .cases-heading__actions { width: 100%; }
   .cases-heading h1 { font-size: 1.65rem; }
   .cases-heading .safeline-btn { width: 100%; }
   .case-tabs { border-radius: 8px; }
@@ -502,11 +504,14 @@ body {
 .cases-new-button { padding: 14px 22px; box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28); }
 
 /* Nova Denúncia Form & Success */
-.create-case-page { width: 100%; max-width: 820px; margin: 0 auto; padding: 36px 24px 60px; color: #fff; }
+.create-case-page { width: 100%; max-width: 1240px; margin: 0 auto; padding: 36px 40px 60px; color: #fff; }
 .create-case-form-card { padding: 36px; border: 1px solid rgba(100, 116, 139, 0.24); border-radius: 14px; background: rgba(15, 23, 42, 0.65); box-shadow: 0 14px 32px rgba(2, 6, 23, 0.25); }
 .create-case-heading { display: flex; align-items: center; gap: 16px; margin-bottom: 30px; }
 .create-case-heading h2 { font-size: 1.8rem; font-weight: 700; color: #F8FAFC; }
-.create-case-form { display: flex; flex-direction: column; gap: 24px; }
+.create-case-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 24px; }
+.create-case-field--full,
+.create-case-form > .create-case-error,
+.create-case-form > .create-case-submit { grid-column: 1 / -1; }
 .create-case-error { padding: 16px; color: var(--color-error); background: var(--bg-error-subtle); border: 1px solid var(--color-error); border-radius: var(--radius-sm); }
 .create-case-field { display: flex; flex-direction: column; gap: 8px; }
 .create-case-field label { font-size: 0.95rem; font-weight: 600; color: #E2E8F0; }
@@ -554,8 +559,21 @@ body {
 .create-case-actions { display: flex; justify-content: center; align-items: center; gap: 14px; flex-wrap: wrap; }
 .create-case-action-btn { min-width: 190px; }
 @media (max-width: 600px) {
+  .create-case-page { padding: 24px 14px 40px; }
+  .create-case-form-card { padding: 22px; }
+  .create-case-form { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .create-case-form > .create-case-field,
+  .create-case-form > .create-case-error,
+  .create-case-form > .create-case-submit { grid-column: 1; }
   .create-case-actions { flex-direction: column; width: 100%; }
   .create-case-action-btn { width: 100%; }
+}
+@media (max-width: 700px) {
+  .case-details-panel { padding: 22px 18px; }
+  .case-details-main-info { gap: 12px; }
+  .case-email-message { padding: 15px; }
+  .case-reply-composer__footer { align-items: stretch; flex-direction: column; }
+  .case-reply-composer__footer .safeline-btn { width: 100%; }
 }
 
 /* Detalhes da Denúncia Page */
@@ -587,6 +605,32 @@ body {
 .case-status-badge.status-resolvido { background: rgba(16, 185, 129, 0.15); color: #34D399; border-color: rgba(16, 185, 129, 0.3); }
 .case-status-badge.status-encerrado { background: rgba(100, 116, 139, 0.15); color: #94A3B8; border-color: rgba(100, 116, 139, 0.3); }
 .case-details-description-box { padding: 22px 24px; background: rgba(11, 18, 32, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; color: #F1F5F9; font-size: 0.98rem; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.case-email-thread { display: grid; gap: 20px; }
+.case-email-thread__subject { padding: 0 0 16px; border-bottom: 1px solid rgba(148, 163, 184, .16); }
+.case-email-thread__subject > span { color: var(--color-text-muted); font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.case-email-thread__subject h2 { margin-top: 5px; color: var(--color-text-primary); font-size: 1.25rem; overflow-wrap: anywhere; }
+.case-email-message { padding: 18px 20px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-elevated); }
+.case-email-message--original { background: rgba(11, 18, 32, .55); }
+.case-email-message--staff { border-color: rgba(var(--color-primary-rgb), .35); background: rgba(var(--color-primary-rgb), .1); }
+.case-email-message__meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.case-email-message__meta strong { color: var(--color-text-primary); font-size: .86rem; }
+.case-email-message__meta time { color: var(--color-text-muted); font-size: .75rem; }
+.case-email-message__body { color: var(--color-text-secondary); font-size: .92rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.case-conversation { display: grid; gap: 14px; padding-top: 4px; }
+.case-conversation > h3 { color: var(--color-text-primary); font-size: 1rem; }
+.case-conversation-state { color: var(--color-text-muted); font-size: .86rem; }
+.case-conversation__messages { display: grid; gap: 12px; list-style: none; }
+.case-email-attachments { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.case-email-attachments h3 { display: flex; align-items: center; gap: 7px; color: var(--color-text-muted); font-size: .8rem; }
+.case-email-attachments ul { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; list-style: none; }
+.case-email-attachments a { display: inline-flex; align-items: center; gap: 7px; color: var(--color-primary-soft); font-size: .82rem; overflow-wrap: anywhere; }
+.case-reply-composer { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+.case-reply-composer label { color: var(--color-text-secondary); font-size: .82rem; font-weight: 700; }
+.case-reply-composer textarea { width: 100%; min-height: 100px; resize: vertical; padding: 12px; color: var(--color-text-primary); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-base); font: inherit; }
+.case-reply-composer__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--color-text-muted); font-size: .75rem; }
+.case-reply-composer__error { color: var(--color-error-text); font-size: .82rem; }
+.case-chat-protocol-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid rgba(148, 163, 184, .16); background: rgba(0, 0, 0, .12); }
+.case-chat-protocol-link p { color: var(--color-text-muted); font-size: .84rem; }
 
 /* Guidelines Page (Orientações Colaborador) */
 .guidelines-page { width: min(1120px, 100%); margin: 0 auto; padding: 36px 40px 60px; }
@@ -1290,11 +1334,10 @@ body {
 }
 
 .rh-priority-badge[data-priority='Alta'],
-.rh-priority-badge[data-priority='Crítica'] {
-  color: var(--color-error-text);
-  border-color: var(--color-error);
-  background: var(--bg-error-subtle);
-}
+.rh-priority-badge[data-priority='Crítica'] { color: var(--color-error-text); border-color: var(--color-error); background: var(--bg-error-subtle); }
+.rh-priority-badge[data-priority='Baixa'] { color: var(--color-success-text); border-color: rgba(34, 197, 94, .42); background: var(--bg-success-subtle); }
+.rh-priority-badge[data-priority='Média'] { color: var(--color-info); border-color: rgba(59, 130, 246, .42); background: rgba(59, 130, 246, .12); }
+.rh-priority-badge[data-priority='Alta'] { color: #FBBF24; border-color: rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .12); }
 
 .rh-attachment-list { display: grid; gap: var(--space-3); list-style: none; }
 .rh-attachment-list li,
@@ -1457,11 +1500,18 @@ body {
 .rh-priority-cases { margin-top: var(--space-5); }
 .rh-data-table--priority { min-width: 760px; }
 .rh-data-table--cases { min-width: 1040px; }
+.rh-data-table--cases { min-width: 900px; }
+.rh-data-table--cases th,
+.rh-data-table--cases td { padding: 11px 12px; }
+.rh-case-open-button { white-space: nowrap; }
 
 .rh-case-identity,
 .rh-case-context,
 .rh-case-history,
 .rh-case-attachments,
+.rh-case-reply,
+.rh-case-conversation,
+.rh-case-reporter,
 .rh-case-classification,
 .rh-case-actions { padding: var(--space-5); }
 .rh-case-identity { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-5); }
@@ -1471,6 +1521,13 @@ body {
 .rh-case-workspace { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(290px, 0.9fr); align-items: start; gap: var(--space-5); }
 .rh-case-workspace__main,
 .rh-case-workspace__aside { display: grid; min-width: 0; gap: var(--space-5); }
+.rh-case-reply .rh-message-composer { margin: 0; padding: 0; border-top: 0; }
+.rh-case-context__attachments { margin-top: var(--space-5); padding: var(--space-4) 0 0; border-top: 1px solid var(--border-subtle); }
+.rh-case-context__attachments > h3 { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--color-text-muted); font-size: .8rem; }
+.rh-case-conversation__messages { max-height: 440px; padding: 0; }
+.rh-case-reporter__details { display: grid; gap: var(--space-3); }
+.rh-case-reporter__details dt { color: var(--color-text-muted); font-size: .72rem; font-weight: 700; text-transform: uppercase; }
+.rh-case-reporter__details dd { margin-top: 3px; color: var(--color-text-secondary); font-size: .86rem; overflow-wrap: anywhere; }
 .rh-case-section-heading { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); color: var(--color-primary-soft); }
 .rh-case-section-heading > svg { flex: 0 0 auto; margin-top: 2px; }
 .rh-case-section-heading h2 { color: var(--color-text-primary); font-size: 1rem; }
