@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import {
   BookOpenText,
   ClipboardList,
@@ -10,50 +10,8 @@ import {
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { driver } from 'driver.js';
-import 'driver.js/dist/driver.css';
 
 gsap.registerPlugin(ScrollTrigger);
-
-const TOUR_COMPLETED_KEY = 'safeline_tour_completed';
-
-const TOUR_STEPS = [
-  {
-    element: '#tour-step-1',
-    popover: {
-      title: 'Orientações do SafeLine',
-      description: 'Este espaço explica como registrar um relato e acompanhar o caso com segurança.',
-    },
-  },
-  {
-    element: '#tour-step-2',
-    popover: {
-      title: 'Acesso às informações',
-      description: 'Quando você está autenticado, o caso é associado à sua conta para permitir o acompanhamento. O acesso é limitado pelas permissões do sistema.',
-    },
-  },
-  {
-    element: '#tour-step-3',
-    popover: {
-      title: 'O que relatar',
-      description: 'Registre fatos relacionados ao trabalho, como assédio, fraude, discriminação ou conflitos de interesse.',
-    },
-  },
-  {
-    element: '#tour-step-4',
-    popover: {
-      title: 'Como descrever a situação',
-      description: 'Conte o que aconteceu, quando e onde. Separe o que presenciou do que soube por outras pessoas.',
-    },
-  },
-  {
-    element: '#tour-step-5',
-    popover: {
-      title: 'Depois do envio',
-      description: 'Guarde o protocolo apresentado ao concluir o relato. Ele ajuda a localizar o registro posteriormente.',
-    },
-  },
-];
 
 export const GuidelinesPage: React.FC = () => {
   const containerRef = useRef<HTMLElement>(null);
@@ -84,61 +42,6 @@ export const GuidelinesPage: React.FC = () => {
       }
     );
   }, { scope: containerRef });
-
-  useEffect(() => {
-    const role = localStorage.getItem('@SafeLine:role');
-    if (role !== 'COLLABORATOR') {
-      return;
-    }
-
-    if (localStorage.getItem(TOUR_COMPLETED_KEY) === 'true') {
-      return;
-    }
-
-    let isUnmounting = false;
-    let tourInstance: ReturnType<typeof driver> | null = null;
-    const frameId = window.requestAnimationFrame(() => {
-      if (isUnmounting) {
-        return;
-      }
-
-      const steps = TOUR_STEPS.filter(({ element }) => document.querySelector(element));
-      if (steps.length === 0) {
-        return;
-      }
-
-      tourInstance = driver({
-        steps,
-        animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        allowClose: true,
-        allowKeyboardControl: true,
-        allowScroll: true,
-        overlayClickBehavior: 'close',
-        skipMissingElement: true,
-        showProgress: true,
-        progressText: '{{current}} de {{total}}',
-        nextBtnText: 'Próximo',
-        prevBtnText: 'Voltar',
-        doneBtnText: 'Concluir',
-        closeBtnLabel: 'Fechar tour',
-        popoverClass: 'safeline-tour-popover',
-        onDestroyed: () => {
-          if (!isUnmounting) {
-            localStorage.setItem(TOUR_COMPLETED_KEY, 'true');
-          }
-        },
-      });
-      tourInstance.drive();
-    });
-
-    return () => {
-      isUnmounting = true;
-      window.cancelAnimationFrame(frameId);
-      if (tourInstance?.isActive()) {
-        tourInstance.destroy();
-      }
-    };
-  }, []);
 
   return (
     <section

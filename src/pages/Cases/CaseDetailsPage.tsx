@@ -1,19 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Download,
   FileText,
   ShieldAlert,
   AlertCircle,
   RefreshCw,
-  MessageSquare,
   Calendar,
   Tag,
   Shield,
+  Send,
+  Paperclip,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { apiFetch } from '../../services/api';
-import { parseCaseDetailsResponse, type CaseDetails } from '../../types/case';
+import { fetchCaseAttachments, fetchCaseMessages, sendCaseMessage } from '../../services/rhService';
+import {
+  parseCaseDetailsResponse,
+  parseCaseMessageItems,
+  type CaseAttachmentItem,
+  type CaseDetails,
+  type CaseMessageItem,
+} from '../../types/case';
+import { useChatConnection, type CaseMessage as IncomingCaseMessage } from '../../hooks/useChatConnection';
 import { formatProtocolCode } from '../../utils/protocol';
 import { decodeHtmlEntities } from '../../utils/htmlEntities';
 
@@ -26,6 +37,41 @@ export function CaseDetailsPage() {
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [messages, setMessages] = useState<CaseMessageItem[]>([]);
+  const [attachments, setAttachments] = useState<CaseAttachmentItem[]>([]);
+  const [conversationError, setConversationError] = useState<string | null>(null);
+  const [attachmentsError, setAttachmentsError] = useState<string | null>(null);
+  const [reply, setReply] = useState('');
+  const [isLoadingConversation, setIsLoadingConversation] = useState(true);
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLLIElement>(null);
+  const token = localStorage.getItem('@SafeLine:token');
+
+  const addMessage = useCallback((message: CaseMessageItem) => {
+    setMessages((current) => {
+      if (current.some((item) => item.id === message.id)) return current;
+      return [...current, message].sort((a, b) =>
+        Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
+      );
+    });
+  }, []);
+
+  const handleIncomingMessage = useCallback((message: IncomingCaseMessage) => {
+    if (!id || message.caseId !== id) return;
+    try {
+      const [parsed] = parseCaseMessageItems([message], id);
+      if (parsed) addMessage(parsed);
+    } catch (error: unknown) {
+      console.error('Mensagem recebida em formato inválido.', error);
+    }
+  }, [addMessage, id]);
+
+  useChatConnection({
+    caseId: id,
+    token,
+    onMessageReceived: handleIncomingMessage,
+  });
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
@@ -66,6 +112,62 @@ export function CaseDetailsPage() {
       isMounted = false;
     };
   }, [id, reloadKey]);
+
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+
+    Promise.allSettled([
+      fetchCaseMessages(id, controller.signal),
+      fetchCaseAttachments(id, controller.signal),
+    ]).then(([messagesResult, attachmentsResult]) => {
+      if (controller.signal.aborted) return;
+      if (messagesResult.status === 'fulfilled') {
+        setMessages(messagesResult.value);
+        setConversationError(null);
+      } else {
+        setMessages([]);
+        setConversationError(messagesResult.reason instanceof Error
+          ? messagesResult.reason.message
+          : 'Não foi possível carregar o histórico da conversa.');
+      }
+      if (attachmentsResult.status === 'fulfilled') {
+        setAttachments(attachmentsResult.value);
+        setAttachmentsError(null);
+      } else {
+        setAttachments([]);
+        setAttachmentsError(attachmentsResult.reason instanceof Error
+          ? attachmentsResult.reason.message
+          : 'Não foi possível carregar os anexos do relato.');
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsLoadingConversation(false);
+    });
+
+    return () => controller.abort();
+  }, [id, reloadKey]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const handleSendReply = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const content = reply.trim();
+    if (!id || !content || isSending || content.length > 5000) return;
+
+    setIsSending(true);
+    setSendError(null);
+    try {
+      const message = await sendCaseMessage(id, content);
+      addMessage(message);
+      setReply('');
+    } catch (error: unknown) {
+      setSendError(error instanceof Error ? error.message : 'Não foi possível enviar sua resposta.');
+    } finally {
+      setIsSending(false);
+    }
+  };
 
   const displayProtocol = formatProtocolCode(caseDetails?.protocol || id);
   const formattedDate = caseDetails?.createdAt
@@ -125,7 +227,6 @@ export function CaseDetailsPage() {
         </div>
       ) : caseDetails ? (
         <div className="cases-panel case-details-panel">
-          {/* Cabeçalho da denúncia */}
           <div className="case-details-main-info">
             <div className="case-details-icon-wrap" aria-hidden="true">
               <FileText size={22} />
@@ -151,35 +252,103 @@ export function CaseDetailsPage() {
                 )}
               </div>
             </div>
-            <div className="case-details-actions-top">
-              <Button
-                variant="outline"
-                icon={<MessageSquare size={16} />}
-                onClick={() => navigate(`/mensagens/${caseDetails.id}`)}
-                className="case-details-chat-btn"
-              >
-                Abrir Mensagens
-              </Button>
-            </div>
           </div>
 
-          {/* Status atual */}
-          <div className="case-details-section">
-            <h3 className="case-details-section-title">Status do Andamento</h3>
-            <div className="case-details-status-display">
-              <span className={`case-status-badge status-${caseDetails.status.toLowerCase().replace(/\s+/g, '-')}`}>
-                {caseDetails.status}
-              </span>
-            </div>
+          <div className="case-details-status-display">
+            <span className={`case-status-badge status-${caseDetails.status.toLowerCase().replace(/\s+/g, '-')}`}>
+              {caseDetails.status}
+            </span>
           </div>
 
-          {/* Relato do ocorrido */}
-          <div className="case-details-section">
-            <h3 className="case-details-section-title">Descrição do Relato</h3>
-            <div className="case-details-description-box">
-              <p>{decodedDescription}</p>
-            </div>
-          </div>
+          <section className="case-email-thread" aria-labelledby="case-original-heading">
+            <header className="case-email-thread__subject">
+              <span>Assunto</span>
+              <h2 id="case-original-heading">{decodedTitle}</h2>
+            </header>
+
+            {conversationError && (
+              <div className="cases-error" role="alert">
+                <AlertCircle size={18} />
+                <span>{conversationError}</span>
+                <Button variant="outline" icon={<RefreshCw size={16} />} onClick={handleRetry}>Tentar novamente</Button>
+              </div>
+            )}
+
+            {isLoadingConversation ? (
+              <p className="case-conversation-state" role="status">Carregando conversa e anexos…</p>
+            ) : (
+              <>
+                <article className="case-email-message case-email-message--original">
+                  <header className="case-email-message__meta">
+                    <strong>Você</strong>
+                    <time dateTime={caseDetails.createdAt}>{new Date(caseDetails.createdAt).toLocaleString('pt-BR')}</time>
+                  </header>
+                  <div className="case-email-message__body">{decodedDescription}</div>
+                  {attachmentsError ? (
+                    <p className="case-conversation-state" role="alert">{attachmentsError}</p>
+                  ) : attachments.length > 0 && (
+                    <section className="case-email-attachments" aria-label="Anexos do relato original">
+                      <h3><Paperclip size={15} aria-hidden="true" /> Anexos</h3>
+                      <ul>
+                        {attachments.map((attachment) => (
+                          <li key={attachment.id}>
+                            <a href={attachment.fileUrl} target="_blank" rel="noopener noreferrer">
+                              <Download size={15} aria-hidden="true" />
+                              {attachment.fileName}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </article>
+
+                <section className="case-conversation" aria-labelledby="case-conversation-heading">
+                  <h3 id="case-conversation-heading">Histórico da conversa</h3>
+                  {messages.length === 0 ? (
+                    <p className="case-conversation-state">Ainda não há respostas. As atualizações do RH aparecerão aqui.</p>
+                  ) : (
+                    <ol className="case-conversation__messages" aria-live="polite">
+                      {messages.map((message) => (
+                        <li
+                          key={message.id}
+                          className={`case-email-message${message.isFromAdmin ? ' case-email-message--staff' : ''}`}
+                        >
+                          <header className="case-email-message__meta">
+                            <strong>{message.senderName || (message.isFromAdmin ? 'Equipe de RH' : 'Você')}</strong>
+                            <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString('pt-BR')}</time>
+                          </header>
+                          <div className="case-email-message__body">{message.content}</div>
+                        </li>
+                      ))}
+                      <li ref={messagesEndRef} aria-hidden="true" />
+                    </ol>
+                  )}
+
+                  <form className="case-reply-composer" onSubmit={(event) => void handleSendReply(event)}>
+                    <label htmlFor="case-reply">Responder pelo protocolo</label>
+                    <textarea
+                      id="case-reply"
+                      value={reply}
+                      onChange={(event) => setReply(event.target.value)}
+                      maxLength={5000}
+                      rows={4}
+                      placeholder="Escreva sua resposta para a equipe de RH…"
+                      disabled={isSending}
+                    />
+                    {sendError && <p className="case-reply-composer__error" role="alert">{sendError}</p>}
+                    <div className="case-reply-composer__footer">
+                      <span>{reply.length}/5000</span>
+                      <Button type="submit" variant="primary" disabled={isSending || !reply.trim()}>
+                        <Send size={16} aria-hidden="true" />
+                        {isSending ? 'Enviando…' : 'Enviar resposta'}
+                      </Button>
+                    </div>
+                  </form>
+                </section>
+              </>
+            )}
+          </section>
         </div>
       ) : null}
     </div>

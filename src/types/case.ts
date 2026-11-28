@@ -131,6 +131,8 @@ export interface CaseDetails {
   priority: CasePriority | null;
   createdAt: string;
   updatedAt?: string;
+  reporterName?: string;
+  reporterDepartment?: string;
 }
 
 export interface CaseMessage {
@@ -261,6 +263,10 @@ export const parseCaseDetailsResponse = (payload: unknown): CaseDetails => {
     priority: normalizePriority(payload.priority),
     createdAt: payload.createdAt,
     updatedAt: isString(payload.updatedAt) ? payload.updatedAt : undefined,
+    reporterName: isString(payload.reporterName) ? decodeHtmlEntities(payload.reporterName) : undefined,
+    reporterDepartment: isString(payload.reporterDepartment)
+      ? decodeHtmlEntities(payload.reporterDepartment)
+      : undefined,
   };
 };
 
@@ -291,6 +297,8 @@ export interface AdminCaseItem {
   priority: CasePriority | null;
   assignedUserIds: string[];
   assignedUsers?: { id: string; name: string }[];
+  reporterName?: string;
+  reporterDepartment?: string;
 }
 
 export interface CaseStatusHistoryItem {
@@ -363,6 +371,10 @@ export const parseAdminCaseItems = (payload: unknown): AdminCaseItem[] => {
       priority: normalizePriority(item.priority),
       assignedUserIds: parseStringArray(item.assignedUserIds),
       assignedUsers: parseAssignedUsers(item.assignedUsers),
+      reporterName: isString(item.reporterName) ? decodeHtmlEntities(item.reporterName) : undefined,
+      reporterDepartment: isString(item.reporterDepartment)
+        ? decodeHtmlEntities(item.reporterDepartment)
+        : undefined,
     };
   });
 };
@@ -405,6 +417,10 @@ export const parseAdminCaseDetailResponse = (payload: unknown): AdminCaseItem =>
     priority: normalizePriority(payload.priority),
     assignedUserIds: parseStringArray(payload.assignedUserIds),
     assignedUsers: parseAssignedUsers(payload.assignedUsers),
+    reporterName: isString(payload.reporterName) ? decodeHtmlEntities(payload.reporterName) : undefined,
+    reporterDepartment: isString(payload.reporterDepartment)
+      ? decodeHtmlEntities(payload.reporterDepartment)
+      : undefined,
   };
 };
 

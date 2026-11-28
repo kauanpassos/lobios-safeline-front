@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   normalizeCaseDescription,
   normalizeCaseTitle,
+  parseAdminCaseDetailResponse,
   parseAdminCaseItems,
   parseCaseDetailsResponse,
   parseCaseMessageItems,
@@ -112,6 +113,25 @@ describe('case.ts - Parsers e Normalizadores', () => {
     expect(parsed[0].updatedAt).toBe('2026-10-07T10:00:00.000Z');
     expect(parsed[0].assignedUserIds).toEqual(['rh-1', 'rh-2']);
     expect(() => parseAdminCaseItems([{ categoryId: 'fraude' }])).toThrow('Invalid admin case item response.');
+  });
+
+  it('deve mapear o nome e o setor do solicitante nos detalhes administrativos', () => {
+    const parsed = parseAdminCaseDetailResponse({
+      id: 'case-1',
+      categoryId: 'fraude',
+      title: 'Relato',
+      description: 'Descrição',
+      status: 'Recebido',
+      createdAtWindow: 'Hoje',
+      createdAt: '2026-10-07T10:00:00.000Z',
+      priority: 'Alta',
+      assignedUserIds: [],
+      reporterName: 'Ana Colaborador',
+      reporterDepartment: 'Financeiro',
+    });
+
+    expect(parsed.reporterName).toBe('Ana Colaborador');
+    expect(parsed.reporterDepartment).toBe('Financeiro');
   });
 
   it('deve carregar casos legados com entidades HTML numéricas na categoria', () => {

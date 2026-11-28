@@ -1,9 +1,58 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, BookOpen, ChevronRight, FileSearch, Plus, RefreshCw, Search } from 'lucide-react';
+import { AlertCircle, BookOpen, ChevronRight, FileSearch, Plus, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { apiFetch } from '../../services/api';
 import { parseMyCaseApiItems, type CaseSummary } from '../../types/case';
+import { driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
+
+const TOUR_COMPLETED_KEY = 'safeline_my_cases_tour_completed';
+
+const TOUR_STEPS = [
+  {
+    element: '#tour-my-cases-heading',
+    popover: {
+      title: 'Minhas denúncias',
+      description: 'Esta é a tela inicial para acompanhar os protocolos associados à sua conta.',
+    },
+  },
+  {
+    element: '#tour-new-report',
+    popover: {
+      title: 'Registrar um relato',
+      description: 'Use este botão para iniciar uma nova denúncia confidencial.',
+    },
+  },
+  {
+    element: '#tour-my-cases-tabs',
+    popover: {
+      title: 'Filtre por andamento',
+      description: 'Alterne entre todas as denúncias, as que estão em andamento, resolvidas ou encerradas.',
+    },
+  },
+  {
+    element: '#tour-my-cases-search',
+    popover: {
+      title: 'Localize um protocolo',
+      description: 'Pesquise pelo código do protocolo ou por informações da denúncia.',
+    },
+  },
+  {
+    element: '#tour-my-cases-table',
+    popover: {
+      title: 'Acompanhe e responda',
+      description: 'Abra os detalhes para consultar o relato, ver as respostas do RH e responder diretamente no protocolo.',
+    },
+  },
+  {
+    element: '#tour-my-cases-first-action',
+    popover: {
+      title: 'Abrir o protocolo',
+      description: 'Cada protocolo mostra seu histórico de comunicação e permite enviar respostas à equipe de RH.',
+    },
+  },
+];
 
 const TABS = ['Todas', 'Em andamento', 'Resolvidas', 'Encerradas'] as const;
 type TabType = typeof TABS[number];
@@ -19,6 +68,8 @@ export const MyCasesPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const tourInstanceRef = useRef<ReturnType<typeof driver> | null>(null);
+  const tourStartedRef = useRef(false);
   const showPriorityColumn = canViewPriority && cases.some((item) => Boolean(item.priority));
 
   const handleRetry = useCallback(() => {
@@ -26,6 +77,48 @@ export const MyCasesPage: React.FC = () => {
     setError(null);
     setReloadKey((prev) => prev + 1);
   }, []);
+
+  const startProductTour = useCallback(() => {
+    const steps = TOUR_STEPS.filter(({ element }) => document.querySelector(element));
+    if (steps.length === 0) return;
+
+    tourInstanceRef.current?.destroy();
+    tourInstanceRef.current = driver({
+      steps,
+      animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      allowClose: true,
+      allowKeyboardControl: true,
+      allowScroll: true,
+      overlayClickBehavior: 'close',
+      skipMissingElement: true,
+      showProgress: true,
+      progressText: '{{current}} de {{total}}',
+      nextBtnText: 'Próximo',
+      prevBtnText: 'Voltar',
+      doneBtnText: 'Concluir',
+      closeBtnLabel: 'Fechar tour',
+      popoverClass: 'safeline-tour-popover',
+      onDestroyed: () => localStorage.setItem(TOUR_COMPLETED_KEY, 'true'),
+    });
+    tourInstanceRef.current.drive();
+  }, []);
+
+  useEffect(() => {
+    if (
+      isLoading ||
+      tourStartedRef.current ||
+      localStorage.getItem('@SafeLine:role') !== 'COLLABORATOR' ||
+      localStorage.getItem(TOUR_COMPLETED_KEY) === 'true'
+    ) return;
+
+    const frameId = window.requestAnimationFrame(() => {
+      tourStartedRef.current = true;
+      startProductTour();
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [isLoading, startProductTour]);
+
+  useEffect(() => () => tourInstanceRef.current?.destroy(), []);
 
   useEffect(() => {
     let isMounted = true;
@@ -101,10 +194,17 @@ export const MyCasesPage: React.FC = () => {
 
   return (
     <div className="cases-page fade-in">
-      <section className="cases-heading">
+      <section className="cases-heading" id="tour-my-cases-heading">
         <div>
           <h1>MINHAS DENÚNCIAS</h1>
           <p>Acompanhe o andamento das suas denúncias e consulte informações adicionais sempre que precisar, em um ambiente seguro e confidencial.</p>
+        </div>
+        <div className="cases-heading__actions">
+          <Button variant="outline" icon={<Sparkles size={16} />} onClick={startProductTour} disabled={isLoading}>Tutorial
+          </Button>
+          <Button id="tour-new-report" variant="primary" icon={<Plus size={17} />} onClick={() => navigate('/new-report')}>
+            Nova denúncia
+          </Button>
         </div>
       </section>
 
@@ -116,7 +216,7 @@ export const MyCasesPage: React.FC = () => {
       ) : (
         <section className="cases-panel">
           <div className="cases-toolbar">
-            <div className="case-tabs" role="tablist" aria-label="Filtros de denúncias">
+            <div className="case-tabs" id="tour-my-cases-tabs" role="tablist" aria-label="Filtros de denúncias">
               {TABS.map((tab) => (
                 <button
                   key={tab}
@@ -130,7 +230,7 @@ export const MyCasesPage: React.FC = () => {
                 </button>
               ))}
             </div>
-            <label className="case-search">
+            <label className="case-search" id="tour-my-cases-search">
               <Search size={21} aria-hidden="true" />
               <input
                 placeholder="Buscar por protocolo..."
@@ -149,7 +249,7 @@ export const MyCasesPage: React.FC = () => {
             </div>
           )}
 
-          <div className={`cases-table${showPriorityColumn ? ' has-priority' : ''}`} role="table" aria-label="Lista de denúncias">
+          <div className={`cases-table${showPriorityColumn ? ' has-priority' : ''}`} id="tour-my-cases-table" role="table" aria-label="Lista de denúncias">
             <div className="cases-table-header" role="row">
               <span>Protocolo</span>
               <span>Categoria</span>
@@ -185,6 +285,7 @@ export const MyCasesPage: React.FC = () => {
                   <span>
                     <button
                       className="row-action"
+                      id={item === filteredCases[0] ? 'tour-my-cases-first-action' : undefined}
                       type="button"
                       onClick={() => navigate(`/my-cases/${item.id}`)}
                       aria-label={`Ver detalhes da denúncia ${item.protocol}`}

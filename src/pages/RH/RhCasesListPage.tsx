@@ -19,7 +19,6 @@ import {
   type CasePriority,
   type CaseStatus,
 } from '../../types/case';
-import { decodeHtmlEntities } from '../../utils/htmlEntities';
 
 const formatDate = (value?: string, fallback?: string): string => {
   if (!value) return fallback || 'Não informado';
@@ -72,7 +71,6 @@ export function RhCasesListPage() {
       item.publicProtocolHash,
       item.id,
       item.title,
-      item.description,
       item.category,
       item.priority,
     ].some((value) => value?.toLocaleLowerCase('pt-BR').includes(normalizedSearch));
@@ -195,7 +193,7 @@ export function RhCasesListPage() {
         <header className="rh-panel__header">
           <div>
             <h2 id="rh-cases-heading">Denúncias e casos</h2>
-            <p>{filteredCases.length} {filteredCases.length === 1 ? 'resultado' : 'resultados'} na amostra carregada</p>
+            <p>{filteredCases.length} {filteredCases.length === 1 ? 'resultado' : 'resultados'} na lista carregada</p>
           </div>
         </header>
 
@@ -226,7 +224,6 @@ export function RhCasesListPage() {
                 <tr>
                   <th scope="col">Protocolo</th>
                   <th scope="col">Categoria</th>
-                  <th scope="col">Resumo</th>
                   <th scope="col">Status</th>
                   <th scope="col">Prioridade</th>
                   <th scope="col">Registrado em</th>
@@ -243,22 +240,27 @@ export function RhCasesListPage() {
                       </span>
                     </td>
                     <td>{item.category}</td>
-                    <td className="rh-table-summary" title={decodeHtmlEntities(item.description || item.content || '')}>
-                      {decodeHtmlEntities(item.description || item.content || item.title || 'Sem descrição.')}
-                    </td>
                     <td><CaseStatusBadge status={item.status} /></td>
-                    <td>{item.priority || 'Não classificada'}</td>
+                    <td>
+                      <span
+                        className={`rh-priority-badge rh-priority-badge--${(item.priority || 'nao-classificada').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}`}
+                        data-priority={item.priority || 'Não classificada'}
+                      >
+                        {item.priority || 'Não classificada'}
+                      </span>
+                    </td>
                     <td>{formatDate(item.createdAt, item.createdAtWindow)}</td>
                     <td>{formatDate(item.updatedAt)}</td>
                     <td>
                       <div className="rh-table-actions">
                         <button
                           type="button"
-                          className="rh-icon-button"
-                          aria-label={`Abrir detalhes do caso ${item.protocolCode || item.id.slice(0, 8)}`}
+                          className="rh-button rh-button--secondary rh-case-open-button"
+                          aria-label={`Abrir protocolo ${item.protocolCode || item.id.slice(0, 8)}`}
                           onClick={() => navigate(`/rh/cases/${encodeURIComponent(item.id)}`)}
                         >
-                          <FileText size={16} aria-hidden="true" />
+                          <FileText size={15} aria-hidden="true" />
+                          Abrir protocolo
                         </button>
                       </div>
                     </td>

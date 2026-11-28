@@ -1,17 +1,16 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
-import { MessageSquare, Shield, Send, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, MessageSquare, Shield, AlertCircle } from 'lucide-react';
 import { useChatConnection, type CaseMessage } from '../../hooks/useChatConnection';
 import { api } from '../../services/api';
 
 export function CaseChatPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const navigate = useNavigate();
 
   // Estados do Chat
   const [messages, setMessages] = useState<CaseMessage[]>([]);
-  const [newContent, setNewContent] = useState('');
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -33,7 +32,10 @@ export function CaseChatPage() {
             Math.abs(new Date(m.createdAt).getTime() - new Date(incomingMessage.createdAt).getTime()) < 2000)
       );
       if (exists) return prev;
-      return [...prev, incomingMessage];
+      return [...prev, incomingMessage].sort((a, b) =>
+        Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+        (a.id ?? '').localeCompare(b.id ?? '')
+      );
     });
   }, []);
 
@@ -81,36 +83,13 @@ export function CaseChatPage() {
     scrollToBottom();
   }, [messages]);
 
-  // Envia a mensagem via REST
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newContent.trim() || !caseId || isSending) return;
-
-    const contentToSend = newContent.trim();
-    setNewContent('');
-    setIsSending(true);
-
-    try {
-      const response = await api.post<CaseMessage>(`/api/cases/${caseId}/messages`, {
-        content: contentToSend,
-      });
-      // Exibe otimisticamente
-      handleMessageReceived(response.data);
-    } catch {
-      setError('Falha ao enviar mensagem. Tente novamente.');
-      setNewContent(contentToSend);
-    } finally {
-      setIsSending(false);
-    }
-  };
-
   if (!caseId) {
     return (
       <div className="cases-page fade-in">
         <section className="cases-heading">
           <div>
             <h1>MENSAGENS E ATENDIMENTO</h1>
-            <p>Comunicação direta, criptografada e restrita entre você e a equipe responsável pela denúncia.</p>
+            <p>Você acompanha aqui as mensagens recebidas da equipe de RH. Para responder, abra o protocolo em Minhas Denúncias.</p>
           </div>
         </section>
 
@@ -120,7 +99,7 @@ export function CaseChatPage() {
           </div>
           <strong style={{ color: '#F1F5F9', fontSize: '1.1rem' }}>Selecione uma denúncia para abrir o chat</strong>
           <p style={{ color: '#9AAEC9', fontSize: '0.9rem', maxWidth: '480px' }}>
-            Acesse <strong style={{ color: '#F1F5F9' }}>"Minhas Denúncias"</strong> e clique em <em>Ver detalhes</em> para visualizar as interações e conversar de forma confidencial sobre um caso específico.
+          Acesse <strong style={{ color: '#F1F5F9' }}>"Minhas Denúncias"</strong> e abra o protocolo desejado para ver as mensagens do RH e responder diretamente na conversa.
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#3B82F6', fontSize: '0.82rem', marginTop: '8px' }}>
             <Shield size={16} />
@@ -135,8 +114,8 @@ export function CaseChatPage() {
     <div className="cases-page fade-in">
       <section className="cases-heading">
         <div>
-          <h1>ATENDIMENTO DO CASO #{caseId.substring(0, 8)}</h1>
-          <p>Comunicação confidencial com a equipe de análise.</p>
+          <h1>MENSAGENS DO PROTOCOLO #{caseId.substring(0, 8)}</h1>
+          <p>Consulte as mensagens recebidas da equipe de RH. Responda na tela de detalhes do protocolo.</p>
         </div>
       </section>
 
@@ -175,7 +154,7 @@ export function CaseChatPage() {
             <div style={{ margin: 'auto', color: '#9AAEC9', fontSize: '0.9rem' }}>Sincronizando histórico...</div>
           ) : messages.length === 0 ? (
             <div style={{ margin: 'auto', color: '#9AAEC9', fontSize: '0.9rem', textAlign: 'center' }}>
-              Nenhuma mensagem registrada.<br/>Você pode adicionar informações ou dúvidas abaixo.
+              Nenhuma mensagem registrada até o momento.
             </div>
           ) : (
             messages.map((msg, index) => {
@@ -204,32 +183,12 @@ export function CaseChatPage() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Área de Input */}
-        <form onSubmit={handleSendMessage} style={{ padding: '16px 24px', backgroundColor: 'rgba(0,0,0,0.2)', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', gap: '12px' }}>
-          <input
-            type="text"
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-            disabled={isSending}
-            placeholder="Escreva sua mensagem aqui..."
-            style={{
-              flex: 1, backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-              borderRadius: '8px', padding: '12px 16px', color: '#F1F5F9', fontSize: '0.9rem', outline: 'none'
-            }}
-          />
-          <button 
-            type="submit" 
-            disabled={isSending || !newContent.trim()}
-            style={{
-              backgroundColor: '#2563EB', color: '#FFF', border: 'none', borderRadius: '8px',
-              padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              cursor: (isSending || !newContent.trim()) ? 'not-allowed' : 'pointer', opacity: (isSending || !newContent.trim()) ? 0.5 : 1
-            }}
-          >
-            <Send size={18} />
+        <div className="case-chat-protocol-link">
+          <p>Para enviar uma resposta ou informação, acesse a conversa diretamente no protocolo.</p>
+          <button type="button" className="rh-button rh-button--primary" onClick={() => navigate(`/my-cases/${encodeURIComponent(caseId)}`)}>
+            <ArrowLeft size={16} aria-hidden="true" /> Ver protocolo e responder
           </button>
-        </form>
-
+        </div>
       </div>
     </div>
   );
