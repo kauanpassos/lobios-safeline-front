@@ -1,3 +1,4 @@
+import { parseLoginResponse, type LoginResponse } from '../types/auth';
 const DEVELOPMENT_API_URL = 'http://localhost:5016';
 export const API_BASE_URL = import.meta.env.DEV
   ? DEVELOPMENT_API_URL
@@ -96,6 +97,32 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions, parseR
 
     if (!response.ok) {
       if (response.status === 401) {
+        if (!path.replace(/^\//, '').startsWith('api/v1/users/me/refresh')) {
+          const currentToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+          if (currentToken) {
+            try {
+              const refreshResponse = await fetch(
+                `${API_BASE_URL.replace(/\/$/, '')}/api/v1/users/me/refresh`,
+                {
+                  method: 'POST',
+                  headers: { Authorization: `Bearer ${currentToken}` },
+                }
+              );
+              if (refreshResponse.ok) {
+                const refreshed = await refreshResponse.json() as unknown;
+                const parsed = parseLoginResponse(refreshed);
+                localStorage.setItem(TOKEN_STORAGE_KEY, parsed.token);
+                localStorage.setItem('@SafeLine:role', parsed.role);
+                localStorage.setItem('@SafeLine:email', parsed.email);
+                window.dispatchEvent(new Event('safeline:authorization-changed'));
+                return await apiFetch(path, options, parseResponse);
+              }
+            } catch {
+              // Fall through to the existing session-expiration handling.
+            }
+          }
+        }
+
         const wasAuthenticated = !!localStorage.getItem(TOKEN_STORAGE_KEY);
         if (wasAuthenticated) {
           localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -153,3 +180,11 @@ export const api = {
     return { data };
   }
 };
+
+export async function refreshAuthorization(): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>(
+    '/api/v1/users/me/refresh',
+    { method: 'POST' },
+    parseLoginResponse
+  );
+}

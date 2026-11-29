@@ -14,6 +14,14 @@ export interface HrAssignee {
   name: string;
 }
 
+export const getPrimaryUserRole = (roles: readonly UserRole[]): UserRole => {
+  const roleSet = new Set(roles);
+  if (roleSet.has('ADMIN')) return 'ADMIN';
+  if (roleSet.has('HR_ADMIN') || roleSet.has('HR_MANAGER')) return 'HR_MANAGER';
+  if (roleSet.has('HR')) return 'HR';
+  return 'COLLABORATOR';
+};
+
 export const parseHrAssigneeOptions = (payload: unknown): HrAssignee[] => {
   if (!Array.isArray(payload)) {
     throw new Error('Resposta inválida ao pesquisar responsáveis.');
