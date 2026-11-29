@@ -127,6 +127,8 @@ Requisitos: Node.js e npm.
 
    O servidor local do Vite sempre usa a API de desenvolvimento em `http://localhost:5016`, mesmo que `VITE_API_URL` esteja configurada para outro ambiente. Para usar a API de produção, a aplicação precisa ser executada em um build de produção com `VITE_API_URL` configurada.
 
+   No Netlify, configure `VITE_API_URL` como `https://safeline-api.onrender.com` nas variáveis de ambiente do site e faça um novo deploy. Como variáveis `VITE_` são incorporadas ao bundle durante o build, alterar a variável sem publicar novamente não atualiza a URL usada pelo navegador.
+
 ## Scripts
 
 ```bash
