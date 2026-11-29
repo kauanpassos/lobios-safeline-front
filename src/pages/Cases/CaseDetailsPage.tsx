@@ -27,6 +27,8 @@ import {
 import { useChatConnection, type CaseMessage as IncomingCaseMessage } from '../../hooks/useChatConnection';
 import { formatProtocolCode } from '../../utils/protocol';
 import { decodeHtmlEntities } from '../../utils/htmlEntities';
+import { useProfile } from '../../hooks/useProfile';
+import { createMessageSignature, ensureMessageSignature } from '../../utils/messageSignature';
 
 export function CaseDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -42,11 +44,15 @@ export function CaseDetailsPage() {
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [attachmentsError, setAttachmentsError] = useState<string | null>(null);
   const [reply, setReply] = useState('');
+  const [hasEditedReply, setHasEditedReply] = useState(false);
   const [isLoadingConversation, setIsLoadingConversation] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLLIElement>(null);
   const token = localStorage.getItem('@SafeLine:token');
+  const { profile, isLoading: isLoadingProfile, error: profileError } = useProfile();
+  const signature = createMessageSignature(profile?.name);
+  const displayedReply = hasEditedReply ? reply : signature;
 
   const addMessage = useCallback((message: CaseMessageItem) => {
     setMessages((current) => {
@@ -153,8 +159,8 @@ export function CaseDetailsPage() {
 
   const handleSendReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const content = reply.trim();
-    if (!id || !content || isSending || content.length > 5000) return;
+    const content = ensureMessageSignature(displayedReply, signature);
+    if (!id || !signature || !content || content === signature || isSending || content.length > 5000) return;
 
     setIsSending(true);
     setSendError(null);
@@ -162,6 +168,7 @@ export function CaseDetailsPage() {
       const message = await sendCaseMessage(id, content);
       addMessage(message);
       setReply('');
+      setHasEditedReply(false);
     } catch (error: unknown) {
       setSendError(error instanceof Error ? error.message : 'Não foi possível enviar sua resposta.');
     } finally {
@@ -329,17 +336,25 @@ export function CaseDetailsPage() {
                     <label htmlFor="case-reply">Responder pelo protocolo</label>
                     <textarea
                       id="case-reply"
-                      value={reply}
-                      onChange={(event) => setReply(event.target.value)}
+                      value={displayedReply}
+                      onChange={(event) => {
+                        setReply(event.target.value);
+                        setHasEditedReply(true);
+                      }}
                       maxLength={5000}
                       rows={4}
                       placeholder="Escreva sua resposta para a equipe de RH…"
-                      disabled={isSending}
+                      disabled={isSending || isLoadingProfile || !signature}
                     />
+                    {profileError && <p className="case-reply-composer__error" role="alert">Não foi possível carregar sua identificação para a assinatura. Recarregue a página e tente novamente.</p>}
                     {sendError && <p className="case-reply-composer__error" role="alert">{sendError}</p>}
                     <div className="case-reply-composer__footer">
-                      <span>{reply.length}/5000</span>
-                      <Button type="submit" variant="primary" disabled={isSending || !reply.trim()}>
+                      <span>{displayedReply.length}/5000</span>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        disabled={isSending || isLoadingProfile || !signature || !displayedReply.trim() || displayedReply.trim() === signature}
+                      >
                         <Send size={16} aria-hidden="true" />
                         {isSending ? 'Enviando…' : 'Enviar resposta'}
                       </Button>

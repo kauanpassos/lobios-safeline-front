@@ -68,7 +68,8 @@ describe('case.ts - Parsers e Normalizadores', () => {
 
   describe('parseCreateCaseResponse', () => {
     it('deve fazer o parse de uma resposta válida de criação', () => {
-      const result = parseCreateCaseResponse({ protocol: 'PROT-123', message: 'Sucesso' });
+      const result = parseCreateCaseResponse({ caseId: 'case-123', protocol: 'PROT-123', message: 'Sucesso' });
+      expect(result.caseId).toBe('case-123');
       expect(result.protocol).toBe('PROT-123');
       expect(result.message).toBe('Sucesso');
     });

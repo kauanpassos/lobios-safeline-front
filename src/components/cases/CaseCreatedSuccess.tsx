@@ -5,11 +5,21 @@ import { formatProtocolCode } from '../../utils/protocol';
 
 interface CaseCreatedSuccessProps {
   protocol: string;
+  attachmentError: string | null;
+  isRetryingAttachments: boolean;
+  onRetryAttachments: () => void;
   onBack?: () => void;
   onReset: () => void;
 }
 
-export const CaseCreatedSuccess = ({ protocol, onBack, onReset }: CaseCreatedSuccessProps) => {
+export const CaseCreatedSuccess = ({
+  protocol,
+  attachmentError,
+  isRetryingAttachments,
+  onRetryAttachments,
+  onBack,
+  onReset,
+}: CaseCreatedSuccessProps) => {
   const [copied, setCopied] = useState(false);
   const formattedProtocol = formatProtocolCode(protocol);
 
@@ -32,6 +42,15 @@ export const CaseCreatedSuccess = ({ protocol, onBack, onReset }: CaseCreatedSuc
       <p className="create-case-success-description">
         Guarde seu código de protocolo com segurança. Ele é a sua chave exclusiva para acompanhar este relato confidencialmente.
       </p>
+
+      {attachmentError && (
+        <div role="alert" className="create-case-error">
+          <p>{attachmentError}</p>
+          <Button type="button" variant="outline" onClick={onRetryAttachments} disabled={isRetryingAttachments}>
+            {isRetryingAttachments ? 'Tentando enviar…' : 'Tentar enviar anexos novamente'}
+          </Button>
+        </div>
+      )}
 
       <div className="create-case-protocol-card">
         <div className="create-case-protocol-header">
@@ -67,6 +86,7 @@ export const CaseCreatedSuccess = ({ protocol, onBack, onReset }: CaseCreatedSuc
         <Button
           variant="primary"
           onClick={onReset}
+          disabled={isRetryingAttachments}
           icon={<Plus size={16} />}
           className="create-case-action-btn"
         >

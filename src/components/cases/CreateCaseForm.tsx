@@ -31,6 +31,7 @@ export const CreateCaseForm = ({
   description,
   categoryId,
 
+  attachments,
   error,
   isLoading,
   turnstileToken,
@@ -140,6 +141,7 @@ export const CreateCaseForm = ({
           id="case-attachments"
           type="file"
           multiple
+          accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.mp3,.mp4"
           onChange={(event) => {
             if (event.target.files) {
               onAttachmentsChange(Array.from(event.target.files));
@@ -147,6 +149,15 @@ export const CreateCaseForm = ({
           }}
           className="create-case-control"
         />
+        {attachments.length > 0 && (
+          <ul aria-label="Arquivos selecionados">
+            {attachments.map((file, index) => (
+              <li key={`${file.name}-${file.lastModified}-${index}`}>
+                {file.name} ({Math.ceil(file.size / 1024)} KB)
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {turnstileSiteKey && (

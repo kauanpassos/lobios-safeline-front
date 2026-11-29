@@ -1,5 +1,6 @@
-import { useCallback, useState, type FormEventHandler } from 'react';
+import { useCallback, useRef, useState, type FormEventHandler } from 'react';
 import { apiFetch } from '../services/api';
+import { uploadCaseAttachment } from '../services/rhService';
 import {
   parseCreateCaseResponse,
   normalizeCaseDescription,
@@ -7,6 +8,7 @@ import {
   type CaseCategoryId,
   type CreateCasePayload,
 } from '../types/case';
+import { validateCaseAttachments } from '../utils/attachmentValidation';
 
 interface UseCreateCaseResult {
   title: string;
@@ -16,6 +18,8 @@ interface UseCreateCaseResult {
   turnstileToken: string;
   protocol: string | null;
   error: string | null;
+  attachmentError: string | null;
+  isRetryingAttachments: boolean;
   isLoading: boolean;
   setTitle: (title: string) => void;
   setDescription: (description: string) => void;
@@ -23,6 +27,7 @@ interface UseCreateCaseResult {
   setAttachments: (attachments: File[]) => void;
   setTurnstileToken: (token: string) => void;
   handleTurnstileError: () => void;
+  retryFailedAttachments: () => Promise<void>;
   handleSubmit: FormEventHandler<HTMLFormElement>;
   reset: () => void;
 }
@@ -35,7 +40,46 @@ export const useCreateCase = (): UseCreateCaseResult => {
   const [turnstileToken, setTurnstileToken] = useState('');
   const [protocol, setProtocol] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [failedAttachments, setFailedAttachments] = useState<File[]>([]);
+  const [createdCaseId, setCreatedCaseId] = useState<string | null>(null);
+  const [isRetryingAttachments, setIsRetryingAttachments] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const retryInProgress = useRef(false);
+
+  const uploadAttachments = useCallback(async (caseId: string, files: File[]) => {
+    const failed: File[] = [];
+    const failures: string[] = [];
+
+    for (const file of files) {
+      try {
+        await uploadCaseAttachment(caseId, file);
+      } catch (uploadError: unknown) {
+        failed.push(file);
+        failures.push(
+          `${file.name}: ${uploadError instanceof Error ? uploadError.message : 'falha no envio.'}`
+        );
+      }
+    }
+
+    setFailedAttachments(failed);
+    setAttachmentError(failures.length > 0
+      ? `A denúncia foi registrada, mas alguns anexos não foram enviados: ${failures.join('; ')}`
+      : null);
+  }, []);
+
+  const retryFailedAttachments = useCallback(async () => {
+    if (!createdCaseId || failedAttachments.length === 0 || retryInProgress.current) return;
+
+    retryInProgress.current = true;
+    setIsRetryingAttachments(true);
+    try {
+      await uploadAttachments(createdCaseId, failedAttachments);
+    } finally {
+      retryInProgress.current = false;
+      setIsRetryingAttachments(false);
+    }
+  }, [createdCaseId, failedAttachments, uploadAttachments]);
 
   const handleTurnstileError = useCallback(() => {
     setTurnstileToken('');
@@ -46,6 +90,12 @@ export const useCreateCase = (): UseCreateCaseResult => {
 
     if (!categoryId) {
       setError('Selecione uma categoria antes de enviar.');
+      return;
+    }
+
+    const attachmentValidationError = validateCaseAttachments(attachments);
+    if (attachmentValidationError) {
+      setError(attachmentValidationError);
       return;
     }
 
@@ -90,6 +140,8 @@ export const useCreateCase = (): UseCreateCaseResult => {
         body: JSON.stringify(payload),
       }, parseCreateCaseResponse);
 
+      setCreatedCaseId(data.caseId);
+      await uploadAttachments(data.caseId, attachments);
       setProtocol(data.protocol);
       setTitle('');
       setDescription('');
@@ -104,11 +156,14 @@ export const useCreateCase = (): UseCreateCaseResult => {
       setTurnstileToken('');
       setIsLoading(false);
     }
-  }, [categoryId, title, description, turnstileToken]);
+  }, [categoryId, title, description, turnstileToken, attachments, uploadAttachments]);
 
   const reset = useCallback(() => {
     setProtocol(null);
     setError(null);
+    setAttachmentError(null);
+    setFailedAttachments([]);
+    setCreatedCaseId(null);
     setTitle('');
     setDescription('');
     setCategoryId('');
@@ -124,6 +179,8 @@ export const useCreateCase = (): UseCreateCaseResult => {
     turnstileToken,
     protocol,
     error,
+    attachmentError,
+    isRetryingAttachments,
     isLoading,
     setTitle,
     setDescription,
@@ -131,6 +188,7 @@ export const useCreateCase = (): UseCreateCaseResult => {
     setAttachments,
     setTurnstileToken,
     handleTurnstileError,
+    retryFailedAttachments,
     handleSubmit,
     reset,
   };
