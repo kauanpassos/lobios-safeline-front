@@ -95,6 +95,7 @@ export interface CreateCasePayload {
 }
 
 export interface CreateCaseResponse {
+  caseId: string;
   protocol: string;
   message?: string;
 }
@@ -271,11 +272,12 @@ export const parseCaseDetailsResponse = (payload: unknown): CaseDetails => {
 };
 
 export const parseCreateCaseResponse = (payload: unknown): CreateCaseResponse => {
-  if (!isRecord(payload) || !isString(payload.protocol)) {
+  if (!isRecord(payload) || !isString(payload.caseId) || !isString(payload.protocol)) {
     throw new Error('Resposta de criação de denúncia inválida.');
   }
 
   return {
+    caseId: payload.caseId,
     protocol: payload.protocol,
     message: isString(payload.message) ? payload.message : undefined,
   };

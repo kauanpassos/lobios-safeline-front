@@ -16,6 +16,9 @@ export const CreateCasePage = ({ onBack }: CreateCasePageProps) => {
       {createCase.protocol ? (
         <CaseCreatedSuccess
           protocol={createCase.protocol}
+          attachmentError={createCase.attachmentError}
+          isRetryingAttachments={createCase.isRetryingAttachments}
+          onRetryAttachments={() => void createCase.retryFailedAttachments()}
           onBack={onBack}
           onReset={createCase.reset}
         />

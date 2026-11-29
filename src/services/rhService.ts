@@ -107,6 +107,23 @@ export async function sendCaseMessage(caseId: string, content: string): Promise<
   return createdMessage;
 }
 
+export async function uploadCaseAttachment(caseId: string, file: File): Promise<void> {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+
+  await apiFetch<unknown>(
+    `api/cases/${encodeURIComponent(caseId)}/attachments`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+    (payload) => {
+      parseCaseAttachment(payload, caseId);
+      return undefined;
+    }
+  );
+}
+
 export async function fetchCaseAttachments(caseId: string, signal?: AbortSignal): Promise<CaseAttachmentItem[]> {
   return apiFetch<CaseAttachmentItem[]>(
     `api/cases/${encodeURIComponent(caseId)}/attachments`,
@@ -116,38 +133,40 @@ export async function fetchCaseAttachments(caseId: string, signal?: AbortSignal)
         throw new Error('Invalid case attachments response.');
       }
 
-      return payload.map((attachment) => {
-        if (
-          typeof attachment !== 'object' ||
-          attachment === null ||
-          !('id' in attachment) ||
-          typeof attachment.id !== 'string' ||
-          !('caseId' in attachment) ||
-          attachment.caseId !== caseId ||
-          !('fileName' in attachment) ||
-          typeof attachment.fileName !== 'string' ||
-          !('downloadUrl' in attachment) ||
-          typeof attachment.downloadUrl !== 'string' ||
-          !('uploadedAt' in attachment) ||
-          typeof attachment.uploadedAt !== 'string'
-        ) {
-          throw new Error('Invalid case attachment response.');
-        }
-
-        return {
-          id: attachment.id,
-          caseId,
-          fileName: attachment.fileName,
-          fileUrl: attachment.downloadUrl,
-          fileSize: 'fileSize' in attachment && typeof attachment.fileSize === 'number'
-            ? attachment.fileSize
-            : undefined,
-          contentType: 'contentType' in attachment && typeof attachment.contentType === 'string'
-            ? attachment.contentType
-            : undefined,
-          createdAt: attachment.uploadedAt,
-        };
-      });
+      return payload.map((attachment) => parseCaseAttachment(attachment, caseId));
     }
   );
+}
+
+function parseCaseAttachment(payload: unknown, expectedCaseId: string): CaseAttachmentItem {
+  if (
+    typeof payload !== 'object' ||
+    payload === null ||
+    !('id' in payload) ||
+    typeof payload.id !== 'string' ||
+    !('caseId' in payload) ||
+    payload.caseId !== expectedCaseId ||
+    !('fileName' in payload) ||
+    typeof payload.fileName !== 'string' ||
+    !('downloadUrl' in payload) ||
+    typeof payload.downloadUrl !== 'string' ||
+    !('uploadedAt' in payload) ||
+    typeof payload.uploadedAt !== 'string'
+  ) {
+    throw new Error('Resposta inválida do anexo.');
+  }
+
+  return {
+    id: payload.id,
+    caseId: expectedCaseId,
+    fileName: payload.fileName,
+    fileUrl: payload.downloadUrl,
+    fileSize: 'fileSize' in payload && typeof payload.fileSize === 'number'
+      ? payload.fileSize
+      : undefined,
+    contentType: 'contentType' in payload && typeof payload.contentType === 'string'
+      ? payload.contentType
+      : undefined,
+    createdAt: payload.uploadedAt,
+  };
 }

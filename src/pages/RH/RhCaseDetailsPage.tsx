@@ -40,6 +40,8 @@ import {
 import type { HrAssignee } from '../../types/user';
 import { decodeHtmlEntities } from '../../utils/htmlEntities';
 import { useChatConnection, type CaseMessage as IncomingCaseMessage } from '../../hooks/useChatConnection';
+import { useProfile } from '../../hooks/useProfile';
+import { createMessageSignature, ensureMessageSignature } from '../../utils/messageSignature';
 
 type Feedback = { type: 'success' | 'error'; text: string };
 
@@ -60,7 +62,6 @@ const formatDate = (value?: string): string => {
 };
 
 const MAX_MESSAGE_LENGTH = 5000;
-const DEFAULT_SIGNATURE = 'Atenciosamente,\n[Nome do responsável]';
 
 export function RhCaseDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -68,7 +69,8 @@ export function RhCaseDetailsPage() {
   const [caseItem, setCaseItem] = useState<AdminCaseItem | null>(null);
   const [attachments, setAttachments] = useState<CaseAttachmentItem[]>([]);
   const [messages, setMessages] = useState<CaseMessageItem[]>([]);
-  const [messageText, setMessageText] = useState(DEFAULT_SIGNATURE);
+  const [messageText, setMessageText] = useState('');
+  const [hasEditedMessage, setHasEditedMessage] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const [messageSendError, setMessageSendError] = useState<string | null>(null);
@@ -91,6 +93,9 @@ export function RhCaseDetailsPage() {
   const feedbackCaseIdRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLLIElement>(null);
   const token = localStorage.getItem('@SafeLine:token');
+  const { profile, isLoading: isLoadingProfile, error: profileError } = useProfile();
+  const signature = createMessageSignature(profile?.name);
+  const displayedMessage = hasEditedMessage ? messageText : signature;
 
   const addMessage = (message: CaseMessageItem) => {
     setMessages((current) => {
@@ -302,11 +307,12 @@ export function RhCaseDetailsPage() {
 
   const handleSendMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const content = messageText.trim();
+    const content = ensureMessageSignature(displayedMessage, signature);
     if (
       !id ||
+      !signature ||
       !content ||
-      content === DEFAULT_SIGNATURE ||
+      content === signature ||
       content.length > MAX_MESSAGE_LENGTH ||
       isSendingMessage ||
       messagesError
@@ -317,7 +323,8 @@ export function RhCaseDetailsPage() {
     try {
       const message = await sendCaseMessage(id, content);
       addMessage(message);
-      setMessageText(DEFAULT_SIGNATURE);
+      setMessageText('');
+      setHasEditedMessage(false);
       setFeedback({ type: 'success', text: 'Mensagem enviada ao colaborador.' });
     } catch (error: unknown) {
       setMessageSendError(error instanceof Error ? error.message : 'Não foi possível enviar a mensagem.');
@@ -436,23 +443,25 @@ export function RhCaseDetailsPage() {
               <label htmlFor="rh-protocol-message">Nova mensagem</label>
               <textarea
                 id="rh-protocol-message"
-                value={messageText}
+                value={displayedMessage}
                 onChange={(event) => {
                   setMessageText(event.target.value);
+                  setHasEditedMessage(true);
                   setMessageSendError(null);
                 }}
                 maxLength={MAX_MESSAGE_LENGTH}
                 rows={4}
                 placeholder="Escreva a mensagem acima da assinatura predefinida…"
-                disabled={isSendingMessage}
+                disabled={isSendingMessage || isLoadingProfile || !signature}
               />
+              {profileError && <p className="rh-message-composer__error" role="alert">Não foi possível carregar sua identificação para a assinatura. Recarregue a página e tente novamente.</p>}
               {messageSendError && <p className="rh-message-composer__error" role="alert">{messageSendError}</p>}
               <div className="rh-message-composer__footer">
-                <span>{messageText.length}/{MAX_MESSAGE_LENGTH}</span>
+                <span>{displayedMessage.length}/{MAX_MESSAGE_LENGTH}</span>
                 <button
                   type="submit"
                   className="rh-button rh-button--primary"
-                  disabled={isSendingMessage || !messageText.trim() || messageText.trim() === DEFAULT_SIGNATURE || Boolean(messagesError)}
+                  disabled={isSendingMessage || isLoadingProfile || !signature || !displayedMessage.trim() || displayedMessage.trim() === signature || Boolean(messagesError)}
                 >
                   <Send size={15} aria-hidden="true" />
                   {isSendingMessage ? 'Enviando…' : 'Enviar mensagem'}

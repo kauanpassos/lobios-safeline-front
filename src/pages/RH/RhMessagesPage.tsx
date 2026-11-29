@@ -7,9 +7,10 @@ import { ApiError } from '../../services/api';
 import { fetchAdminCases, fetchCaseMessages, sendCaseMessage } from '../../services/rhService';
 import { useChatConnection } from '../../hooks/useChatConnection';
 import type { AdminCaseItem, CaseMessageItem } from '../../types/case';
+import { useProfile } from '../../hooks/useProfile';
+import { createMessageSignature, ensureMessageSignature } from '../../utils/messageSignature';
 
 const MAX_MESSAGE_LENGTH = 5000;
-const DEFAULT_SIGNATURE = 'Atenciosamente,\n[Nome do responsável]';
 
 interface MessagesResult {
   caseId: string;
@@ -37,7 +38,8 @@ export function RhMessagesPage() {
   const [messagesResult, setMessagesResult] = useState<MessagesResult | null>(null);
   const [isLoadingCases, setIsLoadingCases] = useState(true);
   const [casesError, setCasesError] = useState<string | null>(null);
-  const [messageText, setMessageText] = useState(DEFAULT_SIGNATURE);
+  const [messageText, setMessageText] = useState('');
+  const [hasEditedMessage, setHasEditedMessage] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [sendFeedback, setSendFeedback] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -45,6 +47,9 @@ export function RhMessagesPage() {
   const [messagesRefreshVersion, setMessagesRefreshVersion] = useState(0);
 
   const token = localStorage.getItem('@SafeLine:token');
+  const { profile, isLoading: isLoadingProfile, error: profileError } = useProfile();
+  const signature = createMessageSignature(profile?.name);
+  const displayedMessage = hasEditedMessage ? messageText : signature;
 
   // Atualiza a referência do case selecionado
   useEffect(() => {
@@ -193,7 +198,8 @@ export function RhMessagesPage() {
   // Ação de selecionar um caso na lista
   const selectCase = (caseId: string) => {
     selectedCaseIdRef.current = caseId;
-    setMessageText(DEFAULT_SIGNATURE);
+    setMessageText('');
+    setHasEditedMessage(false);
     setSendFeedback(null);
     setSendError(null);
     setSearchParams(caseId ? { caseId } : {}, { replace: false });
@@ -202,13 +208,14 @@ export function RhMessagesPage() {
   // Envio de mensagem
   const handleSendMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const content = messageText.trim();
+    const content = ensureMessageSignature(displayedMessage, signature);
     if (
       !selectedCase ||
+      !signature ||
       !currentMessagesResult ||
       messagesError ||
       !content ||
-      content === DEFAULT_SIGNATURE ||
+      content === signature ||
       isSending ||
       content.length > MAX_MESSAGE_LENGTH
     ) return;
@@ -234,7 +241,8 @@ export function RhMessagesPage() {
         : current);
         
       if (selectedCaseIdRef.current === sendingCaseId) {
-        setMessageText(DEFAULT_SIGNATURE);
+        setMessageText('');
+        setHasEditedMessage(false);
         setSendFeedback('Mensagem enviada.');
       }
     } catch (error: unknown) {
@@ -450,23 +458,25 @@ export function RhMessagesPage() {
                   <label htmlFor="rh-message-content" className="sr-only">Nova mensagem</label>
                   <textarea
                     id="rh-message-content"
-                    value={messageText}
+                    value={displayedMessage}
                     onChange={(event) => {
                       setMessageText(event.target.value);
+                      setHasEditedMessage(true);
                       setSendError(null);
                       setSendFeedback(null);
                     }}
                     maxLength={MAX_MESSAGE_LENGTH}
                     rows={3}
                     placeholder="Escreva uma mensagem sobre este caso…"
-                    disabled={isSending}
+                    disabled={isSending || isLoadingProfile || !signature}
                   />
+                  {profileError && <p className="rh-message-composer__error" role="alert">Não foi possível carregar sua identificação para a assinatura. Recarregue a página e tente novamente.</p>}
                   <div className="rh-message-composer__footer">
-                    <span>{messageText.length}/{MAX_MESSAGE_LENGTH}</span>
+                    <span>{displayedMessage.length}/{MAX_MESSAGE_LENGTH}</span>
                     <button
                       type="submit"
                       className="rh-button rh-button--primary"
-                      disabled={isSending || !messageText.trim() || messageText.trim() === DEFAULT_SIGNATURE}
+                      disabled={isSending || isLoadingProfile || !signature || !displayedMessage.trim() || displayedMessage.trim() === signature}
                     >
                       <Send size={15} aria-hidden="true" />
                       {isSending ? 'Enviando…' : 'Enviar mensagem'}

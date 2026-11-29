@@ -6,6 +6,26 @@ const TOKEN_STORAGE_KEY = '@SafeLine:token';
 
 export type ResponseParser<T> = (payload: unknown) => T;
 
+const getClientErrorMessage = (payload: unknown): string | null => {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const record = payload as Record<string, unknown>;
+
+  for (const key of ['message', 'Message']) {
+    if (typeof record[key] === 'string') {
+      return record[key];
+    }
+  }
+
+  if (typeof record.errors === 'object' && record.errors !== null) {
+    for (const value of Object.values(record.errors)) {
+      if (typeof value === 'string') return value;
+      if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+    }
+  }
+
+  return typeof record.title === 'string' ? record.title : null;
+};
+
 export const parseEmptyResponse: ResponseParser<void> = () => undefined;
 
 export class ApiError extends Error {
@@ -89,7 +109,9 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions, parseR
       }
 
       throw new ApiError(
-        'Ocorreu um erro na comunicação com o servidor. Tente novamente mais tarde.',
+        response.status < 500
+          ? getClientErrorMessage(data) ?? 'Ocorreu um erro na comunicação com o servidor. Tente novamente mais tarde.'
+          : 'Ocorreu um erro na comunicação com o servidor. Tente novamente mais tarde.',
         response.status,
         data
       );
