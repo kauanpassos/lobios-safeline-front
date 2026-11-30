@@ -101,7 +101,13 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions, parseR
           localStorage.removeItem(TOKEN_STORAGE_KEY);
           window.dispatchEvent(new Event('safeline:unauthorized'));
         }
-        throw new ApiError('Sua sessão expirou. Por favor, faça login novamente.', response.status, data);
+        throw new ApiError(
+          wasAuthenticated
+            ? 'Sua sessão expirou. Por favor, faça login novamente.'
+            : getClientErrorMessage(data) ?? 'Não foi possível autenticar. Verifique seus dados e tente novamente.',
+          response.status,
+          data
+        );
       }
 
       if (response.status === 403) {
