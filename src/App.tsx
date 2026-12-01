@@ -20,6 +20,9 @@ import { ClaimsAdminPage } from './pages/Admin/ClaimsAdminPage';
 function App() {
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => !!localStorage.getItem('@SafeLine:token'));
+  const [authorizationRole, setAuthorizationRole] = useState<string | null>(
+    () => localStorage.getItem('@SafeLine:role')
+  );
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -28,16 +31,26 @@ function App() {
       localStorage.removeItem('@SafeLine:role');
       localStorage.removeItem('@SafeLine:email');
       setIsAuthenticated(false);
+      setAuthorizationRole(null);
       navigate('/');
     };
 
+    const handleAuthorizationChanged = () => {
+      setAuthorizationRole(localStorage.getItem('@SafeLine:role'));
+    };
+
     window.addEventListener('safeline:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('safeline:unauthorized', handleUnauthorized);
+    window.addEventListener('safeline:authorization-changed', handleAuthorizationChanged);
+    return () => {
+      window.removeEventListener('safeline:unauthorized', handleUnauthorized);
+      window.removeEventListener('safeline:authorization-changed', handleAuthorizationChanged);
+    };
   }, [navigate]);
 
   const handleLoginSuccess = (_email?: string, role?: string) => {
     setIsAuthenticated(true);
     const userRole = role || localStorage.getItem('@SafeLine:role');
+    setAuthorizationRole(userRole);
     const isManagementRole = userRole === 'ADMIN' || userRole === 'HR_ADMIN' || userRole === 'HR_MANAGER' || userRole === 'HR';
 
     if (isManagementRole) {
@@ -52,12 +65,13 @@ function App() {
     localStorage.removeItem('@SafeLine:role');
     localStorage.removeItem('@SafeLine:email');
     setIsAuthenticated(false);
+    setAuthorizationRole(null);
     navigate('/');
   };
 
   // Rotas Privadas (Colaborador / RH)
   if (isAuthenticated) {
-    const role = localStorage.getItem('@SafeLine:role');
+    const role = authorizationRole ?? localStorage.getItem('@SafeLine:role');
     const isManagementRole = role === 'ADMIN' || role === 'HR_ADMIN' || role === 'HR_MANAGER' || role === 'HR';
     const canManageClaims = role === 'ADMIN' || role === 'HR_ADMIN' || role === 'HR_MANAGER';
     const defaultRedirect = isManagementRole ? '/rh/cases' : '/my-cases';

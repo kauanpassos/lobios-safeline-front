@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseHrAssigneeOptions, parseUserProfileResponse } from './user';
+import { getPrimaryUserRole, parseHrAssigneeOptions, parseUserProfileResponse } from './user';
 
 describe('user.ts - Parsers do Usuário', () => {
   const mockValidUser = {
@@ -36,6 +36,10 @@ describe('user.ts - Parsers do Usuário', () => {
       expect(result.department).toBeUndefined();
       expect(result.id).toBe('user-001');
     });
+  });
+
+  it('deve resolver o papel primário mesmo que colaborador apareça primeiro na lista', () => {
+    expect(getPrimaryUserRole(['COLLABORATOR', 'HR'])).toBe('HR');
   });
 
   describe('parseHrAssigneeOptions', () => {

@@ -5,7 +5,7 @@ import {
   HubConnectionState,
   LogLevel,
 } from '@microsoft/signalr';
-import { API_BASE_URL } from '../services/api';
+import { API_BASE_URL, refreshAuthorization } from '../services/api';
 
 export interface CaseMessage {
   id?: string;
@@ -113,11 +113,25 @@ export function useChatConnection({
         }
       });
 
-      connection.on('AuthorizationRevoked', () => {
-        setConnectionError('Suas permissões foram alteradas. Entre novamente para continuar.');
-        window.dispatchEvent(new Event('safeline:unauthorized'));
-        void connection.stop();
-      });
+      const handleAuthorizationChanged = () => {
+        setConnectionError('Suas permissões foram alteradas. Renovando a sessão…');
+        void (async () => {
+          await connection.stop();
+          try {
+            const refreshed = await refreshAuthorization();
+            localStorage.setItem('@SafeLine:token', refreshed.token);
+            localStorage.setItem('@SafeLine:role', refreshed.role);
+            localStorage.setItem('@SafeLine:email', refreshed.email);
+            setConnectionError(null);
+            window.dispatchEvent(new Event('safeline:authorization-changed'));
+          } catch {
+            window.dispatchEvent(new Event('safeline:unauthorized'));
+          }
+        })();
+      };
+
+      connection.on('AuthorizationRevoked', handleAuthorizationChanged);
+      connection.on('AuthorizationChanged', handleAuthorizationChanged);
 
       await connection.start();
       await connection.invoke('JoinCaseGroup', caseId);
@@ -148,6 +162,7 @@ export function useChatConnection({
       if (conn) {
         conn.off('ReceiveMessage');
         conn.off('AuthorizationRevoked');
+        conn.off('AuthorizationChanged');
 
         if (conn.state === HubConnectionState.Connected && caseId) {
           conn

@@ -11,7 +11,7 @@ import {
 } from '../../services/claimsService';
 import type { ClaimsAdminUser, ClaimsAuditEntry } from '../../types/claims';
 import type { ApplicationPermission } from '../../types/auth';
-import type { UserRole } from '../../types/user';
+import { getPrimaryUserRole, type UserRole } from '../../types/user';
 import { SelectableChips, type SelectableChipOption } from '../../components/ui/SelectableChips';
 import './ClaimsAdminPage.css';
 
@@ -218,14 +218,8 @@ export function ClaimsAdminPage() {
   const [refreshVersion, setRefreshVersion] = useState(0);
 
   // Single role per user draft state
-  const currentRole: UserRole = selectedUser?.roles[0] || 'COLLABORATOR';
+  const currentRole: UserRole = getPrimaryUserRole(selectedUser?.roles ?? []);
   const [roleDraft, setRoleDraft] = useState<UserRole>('COLLABORATOR');
-
-  useEffect(() => {
-    if (selectedUser) {
-      setRoleDraft(selectedUser.roles[0] || 'COLLABORATOR');
-    }
-  }, [selectedUser]);
 
   const pageSize = 20;
   const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -376,7 +370,7 @@ export function ClaimsAdminPage() {
 
   const applyUpdatedUser = (updatedUser: ClaimsAdminUser, description: string) => {
     setSelectedUser(updatedUser);
-    setRoleDraft(updatedUser.roles[0] || 'COLLABORATOR');
+    setRoleDraft(getPrimaryUserRole(updatedUser.roles));
     setUsers((currentUsers) => currentUsers.map((user) =>
       user.id === updatedUser.id ? updatedUser : user
     ));
@@ -527,6 +521,7 @@ export function ClaimsAdminPage() {
                     aria-pressed={selectedUser?.id === user.id}
                     onClick={() => {
                       setSelectedUser(user);
+                      setRoleDraft(getPrimaryUserRole(user.roles));
                       setIsLoadingAudit(true);
                       setError(null);
                       setFeedback(null);
