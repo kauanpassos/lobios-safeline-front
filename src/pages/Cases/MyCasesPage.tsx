@@ -122,10 +122,11 @@ export const MyCasesPage: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
 
     async function loadCases() {
       try {
-        const data = await apiFetch('/api/v1/cases/my', {}, parseMyCaseApiItems);
+        const data = await apiFetch('/api/v1/cases/my', { signal: controller.signal }, parseMyCaseApiItems);
         if (!isMounted) return;
 
         const formatDate = (dateStr?: string) => {
@@ -158,6 +159,7 @@ export const MyCasesPage: React.FC = () => {
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [reloadKey]);
 
@@ -196,8 +198,9 @@ export const MyCasesPage: React.FC = () => {
     <div className="cases-page fade-in">
       <section className="cases-heading" id="tour-my-cases-heading">
         <div>
-          <h1>MINHAS DENÚNCIAS</h1>
-          <p>Acompanhe o andamento das suas denúncias e consulte informações adicionais sempre que precisar, em um ambiente seguro e confidencial.</p>
+          <span className="page-eyebrow">Central do colaborador</span>
+          <h1>Minhas denúncias</h1>
+          <p>Acompanhe os protocolos registrados na sua conta e consulte as respostas da equipe responsável.</p>
         </div>
         <div className="cases-heading__actions">
           <Button variant="outline" icon={<Sparkles size={16} />} onClick={startProductTour} disabled={isLoading}>Tutorial
@@ -209,21 +212,20 @@ export const MyCasesPage: React.FC = () => {
       </section>
 
       {isLoading ? (
-        <div className="cases-loading" aria-busy="true" aria-label="Carregando denúncias">
+        <div className="cases-loading" role="status" aria-busy="true" aria-label="Carregando denúncias">
           <div className="safeline-skeleton safeline-skeleton-toolbar" />
           <div className="safeline-skeleton safeline-skeleton-table" />
         </div>
       ) : (
         <section className="cases-panel">
           <div className="cases-toolbar">
-            <div className="case-tabs" id="tour-my-cases-tabs" role="tablist" aria-label="Filtros de denúncias">
+            <div className="case-tabs" id="tour-my-cases-tabs" role="group" aria-label="Filtros de denúncias">
               {TABS.map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   className={`case-tab${activeTab === tab ? ' active' : ''}`}
-                  role="tab"
-                  aria-selected={activeTab === tab}
+                  aria-pressed={activeTab === tab}
                   onClick={() => setActiveTab(tab)}
                 >
                   {tab} ({tabCounts[tab]})
@@ -251,38 +253,42 @@ export const MyCasesPage: React.FC = () => {
 
           <div className={`cases-table${showPriorityColumn ? ' has-priority' : ''}`} id="tour-my-cases-table" role="table" aria-label="Lista de denúncias">
             <div className="cases-table-header" role="row">
-              <span>Protocolo</span>
-              <span>Categoria</span>
-              {showPriorityColumn && <span>Prioridade</span>}
-              <span>Status</span>
-              <span>Última atualização</span>
-              <span>Ações</span>
+              <span role="columnheader">Protocolo</span>
+              <span role="columnheader">Categoria</span>
+              {showPriorityColumn && <span role="columnheader">Prioridade</span>}
+              <span role="columnheader">Status</span>
+              <span role="columnheader">Última atualização</span>
+              <span role="columnheader">Ações</span>
             </div>
 
             {error ? (
               <div className="cases-empty" role="row">
-                <FileSearch size={54} strokeWidth={1.5} />
-                <strong>Não foi possível carregar suas denúncias.</strong>
-                <span>Verifique sua conexão e tente novamente.</span>
+                <div role="cell" aria-colspan={showPriorityColumn ? 6 : 5}>
+                  <FileSearch size={54} strokeWidth={1.5} />
+                  <strong>Não foi possível carregar suas denúncias.</strong>
+                  <span>Verifique sua conexão e tente novamente.</span>
+                </div>
               </div>
             ) : filteredCases.length === 0 ? (
               <div className="cases-empty" role="row">
-                <BookOpen size={48} strokeWidth={1.5} />
-                <strong>Nenhuma denúncia encontrada.</strong>
-                <span>Nenhum registro atende aos filtros selecionados.</span>
-                <Button variant="primary" icon={<Plus size={18} />} onClick={() => navigate('/new-report')}>Nova denúncia</Button>
+                <div role="cell" aria-colspan={showPriorityColumn ? 6 : 5}>
+                  <BookOpen size={48} strokeWidth={1.5} />
+                  <strong>Nenhuma denúncia encontrada.</strong>
+                  <span>Nenhum registro atende aos filtros selecionados.</span>
+                  <Button variant="primary" icon={<Plus size={18} />} onClick={() => navigate('/new-report')}>Nova denúncia</Button>
+                </div>
               </div>
             ) : (
               filteredCases.map((item) => (
                 <div className="case-row" key={item.id} role="row">
-                  <span>
+                  <span role="cell">
                     <strong className="case-protocol-code" title={item.protocol}>{item.protocol}</strong>
                   </span>
-                  <span>{item.category}</span>
-                  {showPriorityColumn && <span>{item.priority ?? '—'}</span>}
-                  <span><em>{item.status}</em></span>
-                  <span>{item.updatedAt}</span>
-                  <span>
+                  <span role="cell">{item.category}</span>
+                  {showPriorityColumn && <span role="cell">{item.priority ?? '—'}</span>}
+                  <span role="cell"><em>{item.status}</em></span>
+                  <span role="cell">{item.updatedAt}</span>
+                  <span role="cell">
                     <button
                       className="row-action"
                       id={item === filteredCases[0] ? 'tour-my-cases-first-action' : undefined}

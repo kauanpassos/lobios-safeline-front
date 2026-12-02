@@ -9,6 +9,7 @@ import {
   parseCaseStatusHistoryItems,
   parseMyCaseApiItems,
   parseCreateCaseResponse,
+  mergeCaseMessages,
 } from './case';
 
 describe('case.ts - Parsers e Normalizadores', () => {
@@ -164,6 +165,25 @@ describe('case.ts - Parsers e Normalizadores', () => {
     expect(parsed?.isFromAdmin).toBe(true);
     expect(parsed?.senderName).toBe('Equipe de RH');
     expect(() => parseCaseMessageItems([message], 'case-2')).toThrow('Invalid case message response.');
+  });
+
+  it('deve mesclar páginas de mensagens em ordem e ignorar IDs repetidos', () => {
+    const message = (id: string, createdAt: string) => ({
+      id,
+      caseId: 'case-1',
+      senderId: 'user-1',
+      senderRole: 'HR',
+      content: id,
+      isFromAdmin: true,
+      createdAt,
+    });
+
+    const merged = mergeCaseMessages(
+      [message('message-2', '2026-10-07T10:02:00Z'), message('message-3', '2026-10-07T10:03:00Z')],
+      [message('message-1', '2026-10-07T10:01:00Z'), message('message-2', '2026-10-07T10:02:00Z')]
+    );
+
+    expect(merged.map((item) => item.id)).toEqual(['message-1', 'message-2', 'message-3']);
   });
 
   it('deve validar e normalizar o histórico de status recebido da API', () => {

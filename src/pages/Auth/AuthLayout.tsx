@@ -18,7 +18,7 @@ export const AuthLayout = ({ children, activeTab, onTabChange }: AuthLayoutProps
             Canal de denúncias corporativo.
           </h1>
           <p className="auth-brand-description">
-            Um ambiente projetado estruturalmente para garantir a integridade, sigilo e segurança dos seus dados.
+            Registre informações, acompanhe protocolos e converse com a equipe responsável em um ambiente protegido por controles de acesso.
           </p>
         </div>
 

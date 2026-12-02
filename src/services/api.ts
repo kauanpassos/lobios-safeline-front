@@ -46,19 +46,6 @@ export function getApiErrorMessage(error: unknown, fallback: string): string {
     return error instanceof Error ? error.message : fallback;
   }
 
-  if (
-    error.status >= 500 &&
-    typeof error.details === 'object' &&
-    error.details !== null &&
-    'detail' in error.details &&
-    typeof error.details.detail === 'string'
-  ) {
-    const traceId = 'traceId' in error.details && typeof error.details.traceId === 'string'
-      ? ` (Referência: ${error.details.traceId})`
-      : '';
-    return `${error.details.detail}${traceId}`;
-  }
-
   return error.message || fallback;
 }
 

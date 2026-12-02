@@ -20,6 +20,8 @@ import { fetchCaseAttachments, fetchCaseMessages, sendCaseMessage } from '../../
 import {
   parseCaseDetailsResponse,
   parseCaseMessageItems,
+  mergeCaseMessages,
+  CASE_MESSAGES_PAGE_SIZE,
   type CaseAttachmentItem,
   type CaseDetails,
   type CaseMessageItem,
@@ -40,6 +42,10 @@ export function CaseDetailsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [messages, setMessages] = useState<CaseMessageItem[]>([]);
+  const [messagesCaseId, setMessagesCaseId] = useState<string | null>(null);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
+  const [olderMessagesError, setOlderMessagesError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<CaseAttachmentItem[]>([]);
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [attachmentsError, setAttachmentsError] = useState<string | null>(null);
@@ -49,19 +55,29 @@ export function CaseDetailsPage() {
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLLIElement>(null);
+  const shouldScrollToBottomRef = useRef(true);
+  const activeCaseIdRef = useRef(id);
+  const messagesCaseIdRef = useRef<string | null>(null);
   const token = localStorage.getItem('@SafeLine:token');
   const { profile, isLoading: isLoadingProfile, error: profileError } = useProfile();
   const signature = createMessageSignature(profile?.name);
   const displayedReply = hasEditedReply ? reply : signature;
+  const caseMessages = messagesCaseId === id ? messages : [];
 
   const addMessage = useCallback((message: CaseMessageItem) => {
+    if (activeCaseIdRef.current !== message.caseId) return;
+    const isSameCase = messagesCaseIdRef.current === message.caseId;
+    messagesCaseIdRef.current = message.caseId;
+    setMessagesCaseId(message.caseId);
     setMessages((current) => {
-      if (current.some((item) => item.id === message.id)) return current;
-      return [...current, message].sort((a, b) =>
-        Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
-      );
+      if (isSameCase && current.some((item) => item.id === message.id)) return current;
+      return isSameCase ? mergeCaseMessages(current, [message]) : [message];
     });
   }, []);
+
+  useEffect(() => {
+    activeCaseIdRef.current = id;
+  }, [id]);
 
   const handleIncomingMessage = useCallback((message: IncomingCaseMessage) => {
     if (!id || message.caseId !== id) return;
@@ -119,6 +135,31 @@ export function CaseDetailsPage() {
     };
   }, [id, reloadKey]);
 
+  const loadOlderMessages = async () => {
+    if (!id || !hasMoreMessages || isLoadingOlderMessages || caseMessages.length === 0) return;
+
+    const requestCaseId = id;
+    setIsLoadingOlderMessages(true);
+    setOlderMessagesError(null);
+    try {
+      const olderMessages = await fetchCaseMessages(requestCaseId, undefined, caseMessages[0]);
+      if (activeCaseIdRef.current !== requestCaseId) return;
+      if (olderMessages.length > 0) {
+        shouldScrollToBottomRef.current = false;
+        setMessages((current) => mergeCaseMessages(olderMessages, current));
+      }
+      setHasMoreMessages(olderMessages.length === CASE_MESSAGES_PAGE_SIZE);
+    } catch (error: unknown) {
+      if (activeCaseIdRef.current === requestCaseId) {
+        setOlderMessagesError(error instanceof Error
+          ? error.message
+          : 'Não foi possível carregar mensagens anteriores.');
+      }
+    } finally {
+      setIsLoadingOlderMessages(false);
+    }
+  };
+
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
@@ -129,10 +170,20 @@ export function CaseDetailsPage() {
     ]).then(([messagesResult, attachmentsResult]) => {
       if (controller.signal.aborted) return;
       if (messagesResult.status === 'fulfilled') {
-        setMessages(messagesResult.value);
+        const isSameCase = messagesCaseIdRef.current === id;
+        messagesCaseIdRef.current = id;
+        setMessagesCaseId(id);
+        setMessages((current) => isSameCase
+          ? mergeCaseMessages(current, messagesResult.value)
+          : messagesResult.value);
+        setHasMoreMessages(messagesResult.value.length === CASE_MESSAGES_PAGE_SIZE);
+        setOlderMessagesError(null);
         setConversationError(null);
       } else {
+        messagesCaseIdRef.current = id;
+        setMessagesCaseId(id);
         setMessages([]);
+        setHasMoreMessages(false);
         setConversationError(messagesResult.reason instanceof Error
           ? messagesResult.reason.message
           : 'Não foi possível carregar o histórico da conversa.');
@@ -154,7 +205,10 @@ export function CaseDetailsPage() {
   }, [id, reloadKey]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (shouldScrollToBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+    shouldScrollToBottomRef.current = true;
   }, [messages]);
 
   const handleSendReply = async (event: FormEvent<HTMLFormElement>) => {
@@ -312,11 +366,23 @@ export function CaseDetailsPage() {
 
                 <section className="case-conversation" aria-labelledby="case-conversation-heading">
                   <h3 id="case-conversation-heading">Histórico da conversa</h3>
-                  {messages.length === 0 ? (
+                  {caseMessages.length === 0 ? (
                     <p className="case-conversation-state">Ainda não há respostas. As atualizações do RH aparecerão aqui.</p>
                   ) : (
+                    <>
+                    {hasMoreMessages && (
+                      <button
+                        type="button"
+                        className="message-history-load-more"
+                        onClick={() => void loadOlderMessages()}
+                        disabled={isLoadingOlderMessages}
+                      >
+                        {isLoadingOlderMessages ? 'Carregando…' : 'Carregar mensagens anteriores'}
+                      </button>
+                    )}
+                    {olderMessagesError && <p className="message-history-error" role="alert">{olderMessagesError}</p>}
                     <ol className="case-conversation__messages" aria-live="polite">
-                      {messages.map((message) => (
+                      {caseMessages.map((message) => (
                         <li
                           key={message.id}
                           className={`case-email-message${message.isFromAdmin ? ' case-email-message--staff' : ''}`}
@@ -330,6 +396,7 @@ export function CaseDetailsPage() {
                       ))}
                       <li ref={messagesEndRef} aria-hidden="true" />
                     </ol>
+                    </>
                   )}
 
                   <form className="case-reply-composer" onSubmit={(event) => void handleSendReply(event)}>

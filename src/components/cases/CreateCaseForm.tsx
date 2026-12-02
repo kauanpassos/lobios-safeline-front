@@ -77,7 +77,10 @@ export const CreateCaseForm = ({
           Voltar
         </Button>
       )}
-      <h2>Criar nova denúncia</h2>
+      <div>
+        <span className="page-eyebrow">Nova ocorrência</span>
+        <h2>Criar denúncia</h2>
+      </div>
     </div>
 
     <form ref={formRef} onSubmit={handleSubmit} className="create-case-form">

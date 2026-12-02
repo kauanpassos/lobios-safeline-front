@@ -5,6 +5,7 @@ import {
   parseAdminCaseDetailResponse,
   parseCaseMessageItems,
   parseCaseStatusHistoryItems,
+  CASE_MESSAGES_PAGE_SIZE,
   type CasePriority,
   type CaseStatusHistoryItem,
   type CaseStatus,
@@ -81,9 +82,19 @@ export async function searchHrAssignees(search: string, signal?: AbortSignal): P
   );
 }
 
-export async function fetchCaseMessages(caseId: string, signal?: AbortSignal): Promise<CaseMessageItem[]> {
+export async function fetchCaseMessages(
+  caseId: string,
+  signal?: AbortSignal,
+  before?: Pick<CaseMessageItem, 'createdAt' | 'id'>
+): Promise<CaseMessageItem[]> {
+  const query = new URLSearchParams({ limit: String(CASE_MESSAGES_PAGE_SIZE) });
+  if (before) {
+    query.set('beforeCreatedAt', before.createdAt);
+    query.set('beforeId', before.id);
+  }
+
   return apiFetch<CaseMessageItem[]>(
-    `api/cases/${encodeURIComponent(caseId)}/messages`,
+    `api/cases/${encodeURIComponent(caseId)}/messages?${query.toString()}`,
     { method: 'GET', signal },
     (payload) => parseCaseMessageItems(payload, caseId)
   );

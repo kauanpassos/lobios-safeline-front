@@ -321,6 +321,51 @@ export interface CaseMessageItem {
   createdAt: string;
 }
 
+export const CASE_MESSAGES_PAGE_SIZE = 50;
+
+export function mergeCaseMessages(
+  existing: readonly CaseMessageItem[],
+  incoming: readonly CaseMessageItem[]
+): CaseMessageItem[] {
+  const merged: CaseMessageItem[] = [];
+  const seenIds = new Set<string>();
+  let existingIndex = 0;
+  let incomingIndex = 0;
+
+  const append = (message: CaseMessageItem) => {
+    if (seenIds.has(message.id)) return;
+    seenIds.add(message.id);
+    merged.push(message);
+  };
+
+  while (existingIndex < existing.length && incomingIndex < incoming.length) {
+    const current = existing[existingIndex];
+    const next = incoming[incomingIndex];
+    const order = Date.parse(current.createdAt) - Date.parse(next.createdAt) ||
+      current.id.localeCompare(next.id);
+
+    if (order <= 0) {
+      append(current);
+      existingIndex += 1;
+    } else {
+      append(next);
+      incomingIndex += 1;
+    }
+  }
+
+  while (existingIndex < existing.length) {
+    append(existing[existingIndex]);
+    existingIndex += 1;
+  }
+
+  while (incomingIndex < incoming.length) {
+    append(incoming[incomingIndex]);
+    incomingIndex += 1;
+  }
+
+  return merged;
+}
+
 export interface CaseAttachmentItem {
   id: string;
   caseId: string;

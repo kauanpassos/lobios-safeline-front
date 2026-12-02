@@ -105,18 +105,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
       </nav>
 
       <div className="sidebar-footer">
-        {!isManagementRole && (
-          <button
-            type="button"
-            className={`sidebar-theme-toggle${isCollapsed ? ' is-collapsed' : ''}`}
-            onClick={toggleTheme}
-            title={isDarkMode ? 'Ativar modo claro' : 'Ativar modo escuro'}
-            aria-label={isDarkMode ? 'Ativar modo claro' : 'Ativar modo escuro'}
-          >
-            {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
-            {!isCollapsed && <span>{isDarkMode ? 'Modo claro' : 'Modo escuro'}</span>}
-          </button>
-        )}
+        <button
+          type="button"
+          className={`sidebar-theme-toggle${isCollapsed ? ' is-collapsed' : ''}`}
+          onClick={toggleTheme}
+          title={isDarkMode ? 'Ativar modo claro' : 'Ativar modo escuro'}
+          aria-label={isDarkMode ? 'Ativar modo claro' : 'Ativar modo escuro'}
+          aria-pressed={!isDarkMode}
+        >
+          {isDarkMode ? <Sun size={18} /> : <Moon size={18} />}
+          {!isCollapsed && <span>{isDarkMode ? 'Modo claro' : 'Modo escuro'}</span>}
+        </button>
 
         <button
           type="button"

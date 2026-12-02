@@ -1,41 +1,62 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, Shield, AlertCircle } from 'lucide-react';
 import { useChatConnection, type CaseMessage } from '../../hooks/useChatConnection';
-import { api } from '../../services/api';
+import { fetchCaseMessages } from '../../services/rhService';
+import {
+  CASE_MESSAGES_PAGE_SIZE,
+  mergeCaseMessages,
+  type CaseMessageItem,
+} from '../../types/case';
 
 export function CaseChatPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const navigate = useNavigate();
 
   // Estados do Chat
-  const [messages, setMessages] = useState<CaseMessage[]>([]);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [messages, setMessages] = useState<CaseMessageItem[]>([]);
+  const [loadedHistoryCaseId, setLoadedHistoryCaseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
+  const [olderMessagesError, setOlderMessagesError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const historyContainerRef = useRef<HTMLDivElement>(null);
+  const pendingScrollOffsetRef = useRef<{ height: number; top: number } | null>(null);
+  const shouldScrollToBottomRef = useRef(true);
+  const activeCaseIdRef = useRef(caseId);
+  const messagesCaseIdRef = useRef<string | undefined>(caseId);
   const token = localStorage.getItem('@SafeLine:token');
-
-  // Rola para a mensagem mais recente
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const isLoadingHistory = Boolean(caseId && loadedHistoryCaseId !== caseId);
 
   // Callback de recebimento do SignalR
   const handleMessageReceived = useCallback((incomingMessage: CaseMessage) => {
+    if (activeCaseIdRef.current !== incomingMessage.caseId) return;
     setMessages((prev) => {
       const exists = prev.some(
         (m) =>
           m.id === incomingMessage.id ||
           (m.content === incomingMessage.content &&
-            m.senderUserId === incomingMessage.senderUserId &&
+            m.senderId === incomingMessage.senderUserId &&
             Math.abs(new Date(m.createdAt).getTime() - new Date(incomingMessage.createdAt).getTime()) < 2000)
       );
       if (exists) return prev;
-      return [...prev, incomingMessage].sort((a, b) =>
-        Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
-        (a.id ?? '').localeCompare(b.id ?? '')
-      );
+      const senderRole = (incomingMessage.senderRole ?? '').toLowerCase();
+      const isFromAdmin = ['admin', 'hr', 'hr_admin'].includes(senderRole);
+      const newMessage: CaseMessageItem = {
+        id: incomingMessage.id ?? `${incomingMessage.caseId}-${Date.now()}`,
+        caseId: incomingMessage.caseId,
+        senderId: incomingMessage.senderUserId ?? '',
+        senderRole,
+        senderName: isFromAdmin ? 'Equipe de Análise' : 'Você',
+        isFromAdmin,
+        content: incomingMessage.content,
+        createdAt: incomingMessage.createdAt,
+      };
+      const isSameCase = messagesCaseIdRef.current === incomingMessage.caseId;
+      messagesCaseIdRef.current = incomingMessage.caseId;
+      return isSameCase ? mergeCaseMessages(prev, [newMessage]) : [newMessage];
     });
   }, []);
 
@@ -46,41 +67,78 @@ export function CaseChatPage() {
     onMessageReceived: handleMessageReceived,
   });
 
-  // Carrega o histórico de mensagens da API
   useEffect(() => {
-    let isMounted = true;
+    activeCaseIdRef.current = caseId;
+    if (!caseId) return;
 
-    async function loadHistory() {
-      if (!caseId) return;
-
-      try {
-        setIsLoadingHistory(true);
+    const controller = new AbortController();
+    void fetchCaseMessages(caseId, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const isSameCase = messagesCaseIdRef.current === caseId;
+        messagesCaseIdRef.current = caseId;
+        setMessages((current) => isSameCase ? mergeCaseMessages(current, result) : result);
+        setHasMoreMessages(result.length === CASE_MESSAGES_PAGE_SIZE);
+        setOlderMessagesError(null);
         setError(null);
-        const response = await api.get<CaseMessage[]>(`/api/cases/${caseId}/messages`);
-        if (isMounted) {
-          setMessages(response.data);
-        }
-      } catch {
-        if (isMounted) {
+        setLoadedHistoryCaseId(caseId);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
           setError('Não foi possível carregar o histórico de mensagens.');
+          setLoadedHistoryCaseId(caseId);
         }
-      } finally {
-        if (isMounted) {
-          setIsLoadingHistory(false);
-        }
-      }
-    }
+      });
 
-    loadHistory();
-
-    return () => {
-      isMounted = false;
-    };
+    return () => controller.abort();
   }, [caseId]);
 
-  // Mantém a rolagem no fim
+  const loadOlderMessages = async () => {
+    if (!caseId || !hasMoreMessages || isLoadingOlderMessages || messages.length === 0) return;
+
+    const requestCaseId = caseId;
+    setIsLoadingOlderMessages(true);
+    setOlderMessagesError(null);
+    try {
+      const olderMessages = await fetchCaseMessages(requestCaseId, undefined, messages[0]);
+      if (activeCaseIdRef.current !== requestCaseId) return;
+      if (olderMessages.length > 0) {
+        const container = historyContainerRef.current;
+        if (container) {
+          pendingScrollOffsetRef.current = {
+            height: container.scrollHeight,
+            top: container.scrollTop,
+          };
+        }
+        shouldScrollToBottomRef.current = false;
+        setMessages((current) => mergeCaseMessages(olderMessages, current));
+      }
+      setHasMoreMessages(olderMessages.length === CASE_MESSAGES_PAGE_SIZE);
+    } catch (loadError: unknown) {
+      if (activeCaseIdRef.current === requestCaseId) {
+        setOlderMessagesError(loadError instanceof Error
+          ? loadError.message
+          : 'Não foi possível carregar mensagens anteriores.');
+      }
+    } finally {
+      setIsLoadingOlderMessages(false);
+    }
+  };
+
+  useLayoutEffect(() => {
+    const pendingOffset = pendingScrollOffsetRef.current;
+    const container = historyContainerRef.current;
+    if (pendingOffset && container) {
+      container.scrollTop = pendingOffset.top + container.scrollHeight - pendingOffset.height;
+      pendingScrollOffsetRef.current = null;
+    }
+  }, [messages]);
+
   useEffect(() => {
-    scrollToBottom();
+    if (shouldScrollToBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+    shouldScrollToBottomRef.current = true;
   }, [messages]);
 
   if (!caseId) {
@@ -93,7 +151,7 @@ export function CaseChatPage() {
           </div>
         </section>
 
-        <div className="cases-panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '360px', gap: '16px', textAlign: 'center', padding: '32px' }}>
+        <div className="cases-panel case-chat-empty-state" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '360px', gap: '16px', textAlign: 'center', padding: '32px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(37,99,235,0.1)', border: '1px solid rgba(147,197,253,0.2)' }}>
             <MessageSquare size={32} style={{ color: '#60A5FA' }} />
           </div>
@@ -119,22 +177,17 @@ export function CaseChatPage() {
         </div>
       </section>
 
-      <div className="cases-panel" style={{ display: 'flex', flexDirection: 'column', height: '600px', padding: 0, overflow: 'hidden' }}>
+      <div className="cases-panel case-chat-panel">
 
         {/* Header de Status */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px', borderBottom: '1px solid rgba(255,255,255,0.05)', backgroundColor: 'rgba(0,0,0,0.2)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#9AAEC9', fontSize: '0.85rem' }}>
-            <Shield size={16} style={{ color: '#3B82F6' }} />
+        <div className="case-chat-statusbar">
+          <div className="case-chat-statusbar__secure">
+            <Shield size={16} aria-hidden="true" />
             Conexão segura estabelecida
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
-            <span style={{
-                width: '10px', height: '10px', borderRadius: '50%',
-                backgroundColor: isConnected ? '#10B981' : isReconnecting ? '#F59E0B' : '#EF4444',
-                animation: isReconnecting ? 'pulse 1.5s infinite' : 'none'
-              }} 
-            />
-            <span style={{ color: '#F1F5F9' }}>
+          <div className="case-chat-statusbar__connection">
+            <span className={`case-chat-statusbar__indicator${isConnected ? ' is-connected' : isReconnecting ? ' is-reconnecting' : ' is-offline'}`} aria-hidden="true" />
+            <span>
               {isConnected ? 'Em tempo real' : isReconnecting ? 'Reconectando...' : 'Off-line'}
             </span>
           </div>
@@ -142,43 +195,50 @@ export function CaseChatPage() {
 
         {/* Alertas */}
         {(error || connectionError) && (
-          <div style={{ backgroundColor: 'rgba(239,68,68,0.1)', color: '#FCA5A5', padding: '12px 24px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid rgba(239,68,68,0.2)' }}>
+          <div className="case-chat-error" role="alert">
             <AlertCircle size={16} />
             {error || connectionError}
           </div>
         )}
 
         {/* Histórico de Mensagens */}
-        <div style={{ flex: 1, padding: '24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div ref={historyContainerRef} className="case-chat-history" aria-live="polite" aria-relevant="additions">
           {isLoadingHistory ? (
-            <div style={{ margin: 'auto', color: '#9AAEC9', fontSize: '0.9rem' }}>Sincronizando histórico...</div>
+            <div className="case-chat-history__state">Sincronizando histórico...</div>
           ) : messages.length === 0 ? (
-            <div style={{ margin: 'auto', color: '#9AAEC9', fontSize: '0.9rem', textAlign: 'center' }}>
+            <div className="case-chat-history__state">
               Nenhuma mensagem registrada até o momento.
             </div>
           ) : (
-            messages.map((msg, index) => {
-              const senderRole = (msg.senderRole ?? '').toLowerCase();
-              const isHr = senderRole === 'hr' || senderRole === 'hr_admin' || senderRole === 'admin';
+            <>
+            {hasMoreMessages && (
+              <button
+                type="button"
+                className="message-history-load-more"
+                onClick={() => void loadOlderMessages()}
+                disabled={isLoadingOlderMessages}
+              >
+                {isLoadingOlderMessages ? 'Carregando…' : 'Carregar mensagens anteriores'}
+              </button>
+            )}
+            {olderMessagesError && <p className="message-history-error" role="alert">{olderMessagesError}</p>}
+            {messages.map((msg) => {
+              const isHr = msg.isFromAdmin;
               return (
-                <div key={msg.id || index} style={{ display: 'flex', flexDirection: 'column', alignItems: isHr ? 'flex-start' : 'flex-end', width: '100%' }}>
-                  <div style={{
-                      maxWidth: '75%', padding: '12px 16px', fontSize: '0.9rem', lineHeight: '1.4', color: '#F1F5F9',
-                      backgroundColor: isHr ? 'rgba(255,255,255,0.05)' : '#2563EB',
-                      borderRadius: isHr ? '0 12px 12px 12px' : '12px 0 12px 12px',
-                      border: isHr ? '1px solid rgba(255,255,255,0.1)' : 'none'
-                    }}>
-                    <div style={{ fontSize: '0.75rem', color: isHr ? '#9AAEC9' : '#BFDBFE', marginBottom: '4px', fontWeight: 600 }}>
+                <div key={msg.id} className={`case-chat-message-row${isHr ? ' is-staff' : ' is-collaborator'}`}>
+                  <div className={`case-chat-message-bubble${isHr ? ' is-staff' : ' is-collaborator'}`}>
+                    <div className="case-chat-message-sender">
                       {isHr ? 'Equipe de Análise' : 'Você'}
                     </div>
-                    <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{msg.content}</div>
-                    <div style={{ fontSize: '0.7rem', color: isHr ? '#64748B' : '#93C5FD', marginTop: '8px', textAlign: 'right' }}>
+                    <div className="case-chat-message-content">{msg.content}</div>
+                    <div className="case-chat-message-time">
                       {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
                 </div>
               );
-            })
+            })}
+            </>
           )}
           <div ref={messagesEndRef} />
         </div>

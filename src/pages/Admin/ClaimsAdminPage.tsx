@@ -12,7 +12,8 @@ import {
 import type { ClaimsAdminUser, ClaimsAuditEntry } from '../../types/claims';
 import type { ApplicationPermission } from '../../types/auth';
 import { getPrimaryUserRole, type UserRole } from '../../types/user';
-import { SelectableChips, type SelectableChipOption } from '../../components/ui/SelectableChips';
+import { SelectableChips } from '../../components/ui/SelectableChips';
+import type { SelectableChipOption } from '../../components/ui/ChipUtilities';
 import './ClaimsAdminPage.css';
 
 const ALL_ROLES: readonly UserRole[] = ['COLLABORATOR', 'HR', 'HR_MANAGER', 'ADMIN'];
@@ -187,6 +188,7 @@ function getActionError(error: unknown, fallback: string): string {
   }
 
   if (error instanceof ApiError &&
+      error.status < 500 &&
       typeof error.details === 'object' &&
       error.details !== null &&
       'message' in error.details &&
@@ -390,9 +392,6 @@ export function ClaimsAdminPage() {
   const handleConfirmRoleChange = async () => {
     if (!selectedUser || isSaving || roleDraft === currentRole) return;
 
-    // Log explicit message to console only on confirmation
-    console.log("Tem certeza de que deseja alterar o cargo deste usuário?");
-
     // Explicit confirmation modal/dialog
     const confirmed = window.confirm("Tem certeza de que deseja alterar o cargo deste usuário?");
     if (!confirmed) return;
@@ -408,8 +407,6 @@ export function ClaimsAdminPage() {
         updatedUser,
         `Cargo alterado com sucesso para ${ROLE_LABELS[roleDraft]}.`
       );
-      // Log completion message
-      console.log("Alteração Concluida");
     } catch (requestError: unknown) {
       setError(getActionError(requestError, 'Não foi possível alterar o cargo do usuário.'));
       setIsLoadingUsers(true);

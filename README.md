@@ -139,3 +139,15 @@ npm run test     # Testes automatizados com Vitest
 npm run preview  # Pré-visualização do build local
 
 ```
+
+## Índices do Cloud Firestore
+
+As definições de índices compostos ficam em `firestore.indexes.json`, referenciado por `firebase.json`. Criar um índice no Console não atualiza esse arquivo.
+
+Antes de sincronizar índices, confirme o projeto e o banco de destino e compare a lista completa de índices existentes no Console com o arquivo local. Preserve no arquivo todos os índices que devem continuar ativos. Para publicar somente índices, sem regras ou Hosting, use o Firebase CLI com o identificador explícito do projeto:
+
+```powershell
+firebase deploy --only firestore:indexes --project <PROJECT_ID>
+```
+
+Após a sincronização, aguarde o índice aparecer como **Enabled** no Console. A existência da definição local ou do índice no Console, isoladamente, não valida as consultas da aplicação; teste o fluxo paginado com uma conta autorizada e dados que atravessem mais de uma página.

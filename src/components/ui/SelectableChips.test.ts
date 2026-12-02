@@ -3,7 +3,7 @@ import {
   validateChipSelection,
   filterChipOptions,
   type SelectableChipOption,
-} from './SelectableChips';
+} from './ChipUtilities';
 
 describe('SelectableChips validation logic', () => {
   it('allows selecting an unselected chip when no limits are exceeded', () => {

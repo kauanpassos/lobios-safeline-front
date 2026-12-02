@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useLayoutEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, MessageSquare, RefreshCw, Send, Shield } from 'lucide-react';
@@ -6,7 +6,12 @@ import { CaseStatusBadge } from '../../components/rh/CaseStatusBadge';
 import { ApiError } from '../../services/api';
 import { fetchAdminCases, fetchCaseMessages, sendCaseMessage } from '../../services/rhService';
 import { useChatConnection } from '../../hooks/useChatConnection';
-import type { AdminCaseItem, CaseMessageItem } from '../../types/case';
+import {
+  CASE_MESSAGES_PAGE_SIZE,
+  mergeCaseMessages,
+  type AdminCaseItem,
+  type CaseMessageItem,
+} from '../../types/case';
 import { useProfile } from '../../hooks/useProfile';
 import { createMessageSignature, ensureMessageSignature } from '../../utils/messageSignature';
 
@@ -33,6 +38,9 @@ export function RhMessagesPage() {
   const selectedCaseId = searchParams.get('caseId') ?? '';
   const selectedCaseIdRef = useRef(selectedCaseId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const historyContainerRef = useRef<HTMLOListElement>(null);
+  const pendingScrollOffsetRef = useRef<{ height: number; top: number } | null>(null);
+  const shouldScrollToBottomRef = useRef(true);
 
   const [cases, setCases] = useState<AdminCaseItem[]>([]);
   const [messagesResult, setMessagesResult] = useState<MessagesResult | null>(null);
@@ -45,6 +53,9 @@ export function RhMessagesPage() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [casesRefreshVersion, setCasesRefreshVersion] = useState(0);
   const [messagesRefreshVersion, setMessagesRefreshVersion] = useState(0);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
+  const [olderMessagesError, setOlderMessagesError] = useState<string | null>(null);
 
   const token = localStorage.getItem('@SafeLine:token');
   const { profile, isLoading: isLoadingProfile, error: profileError } = useProfile();
@@ -58,11 +69,23 @@ export function RhMessagesPage() {
 
   // Rolagem automática para a última mensagem
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (shouldScrollToBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+    shouldScrollToBottomRef.current = true;
   };
 
   useEffect(() => {
     scrollToBottom();
+  }, [messagesResult?.messages]);
+
+  useLayoutEffect(() => {
+    const pendingOffset = pendingScrollOffsetRef.current;
+    const container = historyContainerRef.current;
+    if (pendingOffset && container) {
+      container.scrollTop = pendingOffset.top + container.scrollHeight - pendingOffset.height;
+      pendingScrollOffsetRef.current = null;
+    }
   }, [messagesResult?.messages]);
 
   // Carregamento da lista de Casos (Lado Esquerdo)
@@ -146,9 +169,7 @@ export function RhMessagesPage() {
 
       return {
         ...current,
-        messages: [...current.messages, newMessage].sort((a, b) =>
-          Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
-        ),
+        messages: mergeCaseMessages(current.messages, [newMessage]),
       };
     });
   }, []);
@@ -167,17 +188,25 @@ export function RhMessagesPage() {
     const controller = new AbortController();
     const requestCaseId = selectedCaseId;
     const requestRefreshVersion = messagesRefreshVersion;
+    setHasMoreMessages(false);
+    setOlderMessagesError(null);
+    pendingScrollOffsetRef.current = null;
+    shouldScrollToBottomRef.current = true;
 
     const loadMessages = async () => {
       try {
         const result = await fetchCaseMessages(requestCaseId, controller.signal);
         if (!controller.signal.aborted) {
-          setMessagesResult({
+          setMessagesResult((current) => ({
             caseId: requestCaseId,
             refreshVersion: requestRefreshVersion,
-            messages: result,
+            messages: current?.caseId === requestCaseId &&
+              current.refreshVersion === requestRefreshVersion
+              ? mergeCaseMessages(result, current.messages)
+              : result,
             error: null,
-          });
+          }));
+          setHasMoreMessages(result.length === CASE_MESSAGES_PAGE_SIZE);
         }
       } catch (error: unknown) {
         if (!controller.signal.aborted) {
@@ -187,6 +216,7 @@ export function RhMessagesPage() {
             messages: [],
             error: getMessageError(error),
           });
+          setHasMoreMessages(false);
         }
       }
     };
@@ -195,6 +225,45 @@ export function RhMessagesPage() {
     return () => controller.abort();
   }, [selectedCaseId, selectedCase, isLoadingCases, casesError, messagesRefreshVersion]);
 
+  const loadOlderMessages = async () => {
+    if (!selectedCaseId || !hasMoreMessages || isLoadingOlderMessages || messages.length === 0) return;
+
+    const requestCaseId = selectedCaseId;
+    const requestRefreshVersion = messagesRefreshVersion;
+    const controller = new AbortController();
+    setIsLoadingOlderMessages(true);
+    setOlderMessagesError(null);
+    try {
+      const olderMessages = await fetchCaseMessages(requestCaseId, controller.signal, messages[0]);
+      if (
+        controller.signal.aborted ||
+        selectedCaseIdRef.current !== requestCaseId ||
+        messagesRefreshVersion !== requestRefreshVersion
+      ) return;
+      if (olderMessages.length > 0) {
+        const container = historyContainerRef.current;
+        if (container) {
+          pendingScrollOffsetRef.current = {
+            height: container.scrollHeight,
+            top: container.scrollTop,
+          };
+        }
+        shouldScrollToBottomRef.current = false;
+        setMessagesResult((current) => current?.caseId === requestCaseId &&
+          current.refreshVersion === requestRefreshVersion
+          ? { ...current, messages: mergeCaseMessages(olderMessages, current.messages) }
+          : current);
+      }
+      setHasMoreMessages(olderMessages.length === CASE_MESSAGES_PAGE_SIZE);
+    } catch (error: unknown) {
+      if (!controller.signal.aborted && selectedCaseIdRef.current === requestCaseId) {
+        setOlderMessagesError(getMessageError(error));
+      }
+    } finally {
+      setIsLoadingOlderMessages(false);
+    }
+  };
+
   // Ação de selecionar um caso na lista
   const selectCase = (caseId: string) => {
     selectedCaseIdRef.current = caseId;
@@ -202,6 +271,8 @@ export function RhMessagesPage() {
     setHasEditedMessage(false);
     setSendFeedback(null);
     setSendError(null);
+    setHasMoreMessages(false);
+    setOlderMessagesError(null);
     setSearchParams(caseId ? { caseId } : {}, { replace: false });
   };
 
@@ -234,9 +305,7 @@ export function RhMessagesPage() {
         current.refreshVersion === sendingRefreshVersion
         ? {
             ...current,
-            messages: [...current.messages, createdMessage].sort((a, b) =>
-              Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
-            ),
+            messages: mergeCaseMessages(current.messages, [createdMessage]),
           }
         : current);
         
@@ -410,7 +479,7 @@ export function RhMessagesPage() {
               )}
 
               {/* ÁREA DO HISTÓRICO */}
-              <div style={{ flex: 1, overflowY: 'auto', paddingBottom: '16px' }}>
+              <div style={{ flex: 1, overflow: 'hidden', paddingBottom: '16px' }}>
                 {messagesError ? (
                   <div className="rh-state rh-message-error" role="alert">
                     <AlertTriangle size={22} aria-hidden="true" />
@@ -429,7 +498,19 @@ export function RhMessagesPage() {
                     <p>Nenhuma mensagem neste caso. Você pode iniciar a conversa abaixo.</p>
                   </div>
                 ) : (
-                  <ol className="rh-message-history" aria-label={`Histórico do caso ${selectedCase.id.slice(0, 8)}`} aria-live="polite">
+                  <>
+                  {hasMoreMessages && (
+                    <button
+                      type="button"
+                      className="message-history-load-more"
+                      onClick={() => void loadOlderMessages()}
+                      disabled={isLoadingOlderMessages}
+                    >
+                      {isLoadingOlderMessages ? 'Carregando…' : 'Carregar mensagens anteriores'}
+                    </button>
+                  )}
+                  {olderMessagesError && <p className="message-history-error" role="alert">{olderMessagesError}</p>}
+                  <ol ref={historyContainerRef} className="rh-message-history" aria-label={`Histórico do caso ${selectedCase.id.slice(0, 8)}`} aria-live="polite">
                     {messages.map((message) => (
                       <li
                         key={message.id}
@@ -447,6 +528,7 @@ export function RhMessagesPage() {
                     {/* Elemento âncora para a rolagem */}
                     <div ref={messagesEndRef} />
                   </ol>
+                  </>
                 )}
               </div>
 
