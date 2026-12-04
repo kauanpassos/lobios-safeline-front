@@ -16,6 +16,7 @@ import { RhDashboardPage } from './pages/RH/RhDashboardPage';
 import { RhMessagesPage } from './pages/RH/RhMessagesPage';
 import { RhGuidelinesPage } from './pages/RH/RhGuidelinesPage';
 import { ClaimsAdminPage } from './pages/Admin/ClaimsAdminPage';
+import { NotFoundPage } from './pages/NotFound/NotFoundPage';
 
 function App() {
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
@@ -77,8 +78,13 @@ function App() {
     const defaultRedirect = isManagementRole ? '/rh/cases' : '/my-cases';
 
     return (
-      <DashboardLayout onLogout={handleLogout}>
-        <Routes>
+      <Routes>
+        <Route
+          path="*"
+          element={<NotFoundPage homePath={defaultRedirect} isAuthenticated />}
+        />
+        <Route element={<DashboardLayout onLogout={handleLogout} />}>
+          <Route path="/" element={<Navigate to={defaultRedirect} replace />} />
           <Route path="/rh/dashboard" element={isManagementRole ? <RhDashboardPage /> : <Navigate to={defaultRedirect} replace />} />
           <Route path="/rh/cases" element={isManagementRole ? <RhCasesListPage /> : <Navigate to={defaultRedirect} replace />} />
           <Route path="/rh/casos" element={isManagementRole ? <RhCasesListPage /> : <Navigate to={defaultRedirect} replace />} />
@@ -99,10 +105,8 @@ function App() {
           <Route path="/mensagens" element={<CaseChatPage />} />
           {/* Nova Rota Adicionada: Permite carregar o chat com o ID do caso específico */}
           <Route path="/mensagens/:caseId" element={<CaseChatPage />} />
-          
-          <Route path="*" element={<Navigate to={defaultRedirect} replace />} />
-        </Routes>
-      </DashboardLayout>
+        </Route>
+      </Routes>
     );
   }
 
@@ -119,7 +123,24 @@ function App() {
         </AuthLayout>
       } />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/rh/dashboard" element={<Navigate to="/" replace />} />
+      <Route path="/rh/cases" element={<Navigate to="/" replace />} />
+      <Route path="/rh/casos" element={<Navigate to="/" replace />} />
+      <Route path="/rh/cases/:id" element={<Navigate to="/" replace />} />
+      <Route path="/rh/casos/:id" element={<Navigate to="/" replace />} />
+      <Route path="/rh/mensagens" element={<Navigate to="/" replace />} />
+      <Route path="/rh/mensagens/:caseId" element={<Navigate to="/" replace />} />
+      <Route path="/rh/acessos" element={<Navigate to="/" replace />} />
+      <Route path="/admin/claims" element={<Navigate to="/" replace />} />
+      <Route path="/my-cases" element={<Navigate to="/" replace />} />
+      <Route path="/my-cases/:id" element={<Navigate to="/" replace />} />
+      <Route path="/new-report" element={<Navigate to="/" replace />} />
+      <Route path="/profile" element={<Navigate to="/" replace />} />
+      <Route path="/guidelines" element={<Navigate to="/" replace />} />
+      <Route path="/orientacoes" element={<Navigate to="/" replace />} />
+      <Route path="/mensagens" element={<Navigate to="/" replace />} />
+      <Route path="/mensagens/:caseId" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage homePath="/" />} />
     </Routes>
   );
 }
