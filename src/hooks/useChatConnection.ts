@@ -130,7 +130,13 @@ export function useChatConnection({
         })();
       };
 
-      connection.on('AuthorizationRevoked', handleAuthorizationChanged);
+      const handleAuthorizationRevoked = () => {
+        setConnectionError('Sua sessão foi revogada. Faça login novamente.');
+        void connection.stop();
+        window.dispatchEvent(new Event('safeline:unauthorized'));
+      };
+
+      connection.on('AuthorizationRevoked', handleAuthorizationRevoked);
       connection.on('AuthorizationChanged', handleAuthorizationChanged);
 
       await connection.start();
