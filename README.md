@@ -129,6 +129,8 @@ Requisitos: Node.js e npm.
 
    No Netlify, configure `VITE_API_URL` como `https://safeline-api.onrender.com` nas variáveis de ambiente do site e faça um novo deploy. Como variáveis `VITE_` são incorporadas ao bundle durante o build, alterar a variável sem publicar novamente não atualiza a URL usada pelo navegador.
 
+   O arquivo `public/_redirects` configura o fallback das rotas da SPA no Netlify; o rewrite em `firebase.json` é específico do Firebase Hosting e não substitui essa configuração.
+
 ## Scripts
 
 ```bash

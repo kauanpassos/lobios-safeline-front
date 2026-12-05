@@ -41,6 +41,16 @@ describe('App route fallback', () => {
     expect(markup).not.toContain('Página não encontrada');
   });
 
+  it('renders an authenticated case route directly', () => {
+    const markup = renderApp('/my-cases/case-123', {
+      '@SafeLine:token': 'test-token',
+      '@SafeLine:role': 'COLLABORATOR',
+    });
+
+    expect(markup).toContain('Detalhes da Denúncia');
+    expect(markup).not.toContain('Página não encontrada');
+  });
+
   it('uses the authenticated user home as the primary destination', () => {
     const markup = renderApp('/rota-inexistente', {
       '@SafeLine:token': 'test-token',
